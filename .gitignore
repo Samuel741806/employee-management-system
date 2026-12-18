@@ -7,3 +7,5 @@ instance/
 *.sqlite
 *.sqlite3
 .DS_Store
+
+.vercel
