@@ -48,7 +48,11 @@ def _load_secret_key(instance_path: str) -> str:
 
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__, instance_relative_config=False)
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    try:
+        Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # Vercel and other serverless runtimes mount the application tree read-only.
+        pass
 
     test_config = test_config or {}
     if test_config.get("SECRET_KEY"):
