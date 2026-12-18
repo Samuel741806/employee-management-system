@@ -37,7 +37,12 @@ def _load_secret_key(instance_path: str) -> str:
         if value:
             return value
     key = secrets.token_hex(32)
-    key_path.write_text(key, encoding="utf-8")
+    try:
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_text(key, encoding="utf-8")
+    except OSError:
+        # Serverless runtimes may have read-only application directories.
+        pass
     return key
 
 
