@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, leave_type_chip, empty_state %}
+{% block title %}{{ employee.full_name }}{% endblock %}
+
+{% block content %}
+<div class="page">
+  <a class="back-link" href="{{ url_for('employees.index') }}">{{ icon('arrow-left', 16) }} Back to directory</a>
+
+  <section class="profile-hero">
+    <div class="profile-hero-glow" aria-hidden="true"></div>
+    <span class="profile-hero-sparkle" aria-hidden="true">{{ icon('sparkle', 120) }}</span>
+    <div class="profile-hero-main">
+      {{ avatar(employee.full_name, seed=employee.id, size='xl') }}
+      <div class="profile-hero-text">
+        <div class="profile-hero-tags">
+          {{ badge(employee.status) }}
+          <span class="hero-chip">{{ employee.emp_code }}</span>
+          {% if employee.login_role == 'admin' %}<span class="hero-chip hero-chip-lime">{{ icon('shield', 13) }} HR Admin</span>{% endif %}
+        </div>
+        <h1>{{ employee.full_name }}</h1>
+        <p class="profile-role">{{ employee.designation }} <span>·</span> <span class="hero-dept"><i style="background: {{ employee.department_color or '#D8F26B' }}"></i>{{ employee.department_name or 'No department' }}</span></p>
+        <div class="profile-hero-meta">
+          <span>{{ icon('map-pin', 15) }} {{ employee.location or 'Location not set' }}</span>
+          <span>{{ icon('briefcase', 15) }} {{ employee.employment_type }} · {{ employee.work_mode }}</span>
+          <span>{{ icon('calendar', 15) }} Joined {{ employee.joined_long }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="profile-hero-side">
+      <div class="tenure-block">
+        <span class="eyebrow eyebrow-light">Tenure</span>
+        <strong>{{ employee.tenure_label }}</strong>
+        <small>{{ 'at ' ~ company_name if employee.status != 'inactive' else 'previously at ' ~ company_name }}</small>
+      </div>
+      <div class="profile-hero-actions">
+        {% if is_admin %}
+        <a class="btn btn-lime" href="{{ url_for('employees.edit', employee_id=employee.id) }}">{{ icon('edit', 16) }} Edit profile</a>
+        {% endif %}
+        <a class="btn btn-hero-ghost" href="mailto:{{ employee.email }}">{{ icon('mail', 16) }} Email</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="profile-layout">
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div><h2>About {{ employee.first_name }}</h2><p>{{ employee.designation }}</p></div>
+        </div>
+        {% if employee.bio %}
+        <p class="profile-bio">{{ employee.bio }}</p>
+        {% else %}
+        <p class="muted">No bio added yet.</p>
+        {% endif %}
+        <div class="detail-grid">
+          <div class="detail-item">
+            <span class="detail-icon">{{ icon('mail', 17) }}</span>
+            <div><small>Work email</small><a href="mailto:{{ employee.email }}">{{ employee.email }}</a></div>
+          </div>
+          <div class="detail-item">
+            <span class="detail-icon">{{ icon('phone', 17) }}</span>
+            <div><small>Phone</small><span>{{ employee.phone or 'Not shared' }}</span></div>
+          </div>
+          <div class="detail-item">
+            <span class="detail-icon">{{ icon('map-pin', 17) }}</span>
+            <div><small>Base location</small><span>{{ employee.location or 'Not set' }}</span></div>
+          </div>
+          {% if private %}
+          <div class="detail-item">
+            <span class="detail-icon">{{ icon('home', 17) }}</span>
+            <div><small>Home address</small><span>{{ employee.address or 'Not shared' }}</span></div>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Role &amp; team</h2><p>How {{ employee.first_name }} fits into {{ company_name }}</p></div>
+        </div>
+        <div class="info-grid">
+          <div class="info-cell"><small>Department</small><div>{{ dept_tag(employee.department_name, employee.department_color) }}</div></div>
+          <div class="info-cell"><small>Job title</small><strong>{{ employee.designation }}</strong></div>
+          <div class="info-cell">
+            <small>Reports to</small>
+            {% if employee.manager_id %}
+            <a class="inline-person" href="{{ url_for('employees.profile', employee_id=employee.manager_id) }}">{{ employee.manager_name }}</a>
+            {% else %}<strong>Department head</strong>{% endif %}
+          </div>
+          <div class="info-cell"><small>Employee ID</small><strong>{{ employee.emp_code }}</strong></div>
+          <div class="info-cell"><small>Employment type</small><strong>{{ employee.employment_type }}</strong></div>
+          <div class="info-cell"><small>Work mode</small><strong>{{ employee.work_mode }}</strong></div>
+          <div class="info-cell"><small>Join date</small><strong>{{ employee.joined_long }}</strong></div>
+          {% if employee.exit_date %}
+          <div class="info-cell"><small>Exit date</small><strong>{{ employee.exit_date|datefmt('long') }}</strong></div>
+          {% endif %}
+        </div>
+      </section>
+
+      {% if private %}
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Recent attendance</h2><p>Last {{ recent_attendance|length }} recorded day{{ '' if recent_attendance|length == 1 else 's' }}</p></div>
+          {% if is_admin %}
+          <a class="link-arrow" href="{{ url_for('attendance.index') }}">Attendance register {{ icon('arrow-right', 15) }}</a>
+          {% elif is_self %}
+          <a class="link-arrow" href="{{ url_for('attendance.index') }}">My attendance {{ icon('arrow-right', 15) }}</a>
+          {% endif %}
+        </div>
+        {% if recent_attendance %}
+        <div class="table-wrap">
+          <table class="data-table compact-table">
+            <thead><tr><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Check in</th><th scope="col">Check out</th><th scope="col">Hours</th><th scope="col">Note</th></tr></thead>
+            <tbody>
+              {% for a in recent_attendance %}
+              <tr>
+                <td><span class="date-cell"><strong>{{ a.weekday }}</strong> · {{ a.date_label }}</span></td>
+                <td>{{ badge(a.status, a.status_label) }}</td>
+                <td>{{ a.check_in_label }}</td>
+                <td>{{ a.check_out_label }}</td>
+                <td><strong>{{ a.hours_label }}</strong></td>
+                <td class="muted-cell">{{ a.notes or '—' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p class="muted">No attendance recorded yet.</p>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Leave history</h2><p>Most recent requests</p></div>
+          {% if is_admin %}<a class="link-arrow" href="{{ url_for('leave.index') }}">Leave queue {{ icon('arrow-right', 15) }}</a>{% endif %}
+        </div>
+        {% if recent_leaves %}
+        <div class="leave-history">
+          {% for req in recent_leaves %}
+          <div class="leave-history-row">
+            <div class="leave-history-main">
+              {{ leave_type_chip(req.leave_type_name, req.leave_type_color, req.leave_paid) }}
+              <span class="leave-history-dates">{{ req.date_range_label }} <small>· {{ req.days_label }}</small></span>
+            </div>
+            <div class="leave-history-side">
+              {{ badge(req.status) }}
+            </div>
+            {% if req.reason %}<p class="leave-history-reason">{{ req.reason }}{% if req.review_note %} <em>— {{ req.review_note }}</em>{% endif %}</p>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">No leave requests yet.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+
+    <aside class="stack">
+      {% if private %}
+      <section class="card comp-card">
+        <div class="card-head">
+          <div><h2>Compensation</h2><p>Annual CTC &amp; monthly gross</p></div>
+          <span class="stat-icon tone-lime">{{ icon('wallet', 18) }}</span>
+        </div>
+        <div class="comp-value">{{ employee.annual_ctc|inr }}</div>
+        <span class="comp-caption">per year · {{ employee.monthly_gross|inr }} monthly gross</span>
+        <div class="comp-split">
+          <div><span>Basic</span><strong>50%</strong></div>
+          <div><span>HRA</span><strong>20%</strong></div>
+          <div><span>Allowances</span><strong>30%</strong></div>
+        </div>
+        {% if is_self and not is_admin %}
+        <a class="btn btn-soft btn-block" href="{{ url_for('payroll.payslips') }}">{{ icon('file-text', 16) }} View my payslips</a>
+        {% endif %}
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Leave balances</h2><p>{{ current_year }} · {{ balance_totals.remaining|round|int }} of {{ balance_totals.allocated|round|int }} paid days left</p></div>
+        </div>
+        <div class="balance-list balance-list-compact">
+          {% for b in balances %}
+          <div class="balance-row">
+            <div class="balance-top">
+              <span class="balance-name"><i style="background: {{ b.color }}"></i>{{ b.name }}</span>
+              {% if b.allocated %}<span class="balance-count"><strong>{{ b.remaining|round|int }}</strong> / {{ b.allocated|round|int }}</span>{% else %}<span class="balance-count"><strong>Unpaid</strong></span>{% endif %}
+            </div>
+            <div class="balance-track"><span style="width: {{ b.percent_used }}%; background: {{ b.color }}"></span></div>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Emergency contact</h2><p>Only visible to HR and {{ employee.first_name }}</p></div>
+        </div>
+        {% if employee.emergency_name %}
+        <div class="emergency-card">
+          <span class="stat-icon tone-coral">{{ icon('phone', 18) }}</span>
+          <div><strong>{{ employee.emergency_name }}</strong><span>{{ employee.emergency_phone or 'No phone saved' }}</span></div>
+        </div>
+        {% else %}
+        <p class="muted">No emergency contact saved.</p>
+        {% endif %}
+      </section>
+      {% else %}
+      <section class="card privacy-card">
+        <span class="stat-icon tone-green">{{ icon('shield', 20) }}</span>
+        <h2>Directory profile</h2>
+        <p>Role, team and work contact details are visible to colleagues. Compensation, leave balances and attendance stay private.</p>
+        <a class="btn btn-soft btn-block" href="{{ url_for('employees.index') }}">{{ icon('arrow-left', 16) }} Back to directory</a>
+      </section>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import badge, empty_state, csrf_field %}
+{% block title %}Payroll{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">People ops · Payroll</span>
+      <h1 class="display">Payroll</h1>
+      <p>Run monthly payroll in a click, review every payslip and track what's been paid — built on a simple, transparent salary structure.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{{ url_for('reports.export_payroll', run=current_run.id if current_run else none) }}">{{ icon('download', 17) }} Export payroll</a>
+    </div>
+  </header>
+
+  <section class="payroll-hero {{ 'is-done' if current_run else '' }}">
+    <div class="payroll-hero-glow" aria-hidden="true"></div>
+    <span class="payroll-hero-sparkle" aria-hidden="true">{{ icon('sparkle', 150) }}</span>
+    <div class="payroll-hero-main">
+      <span class="eyebrow eyebrow-light">Current cycle · {{ estimate.label }}</span>
+      {% if current_run %}
+      <h2>{{ current_run_summary.month_label }} payroll is {{ 'paid' if current_run_summary.status == 'paid' else 'processed' }}.</h2>
+      <p>Processed {{ current_run_summary.processed_label }}{% if current_run_summary.processed_by_name %} by {{ current_run_summary.processed_by_name }}{% endif %}. {{ current_run_summary.employee_count }} payslips are ready{% if current_run_summary.paid_label %} · paid on {{ current_run_summary.paid_label }}{% endif %}.</p>
+      <div class="payroll-hero-actions">
+        <a class="btn btn-lime btn-lg" href="{{ url_for('payroll.run_detail', run_id=current_run_summary.id) }}">{{ icon('file-text', 18) }} View run &amp; payslips</a>
+        <a class="btn btn-hero-ghost btn-lg" href="{{ url_for('payroll.export', run_id=current_run_summary.id) }}">{{ icon('download', 17) }} Download CSV</a>
+      </div>
+      {% else %}
+      <h2>{{ estimate.label }} payroll is ready to run.</h2>
+      <p>{{ active_employees }} active employee{{ '' if active_employees == 1 else 's' }} will be paid this cycle. The estimate below uses current CTC and approved unpaid leave — payslips are generated the moment you run it.</p>
+      <div class="payroll-hero-actions">
+        <form method="post" action="{{ url_for('payroll.run') }}" data-confirm="Run {{ estimate.label }} payroll for {{ active_employees }} employees? This creates payslips and can't be undone.">
+          {{ csrf_field() }}
+          <input type="hidden" name="month" value="{{ current_ym }}">
+          <button class="btn btn-lime btn-lg" type="submit">{{ icon('sparkle', 18) }} Run {{ estimate.label }} payroll</button>
+        </form>
+        <a class="btn btn-hero-ghost btn-lg" href="{{ url_for('attendance.index') }}">{{ icon('clock', 17) }} Check attendance first</a>
+      </div>
+      {% endif %}
+    </div>
+    <div class="payroll-hero-side">
+      <div class="payroll-hero-stat">
+        <span>Net payout</span>
+        <strong>{{ (current_run_summary.total_net if current_run_summary else estimate.net)|inr }}</strong>
+        <small>{{ 'finalised' if current_run_summary else 'estimated' }} · {{ current_run_summary.employee_count if current_run_summary else estimate.employee_count }} employees</small>
+      </div>
+      <div class="payroll-hero-split">
+        <div>
+          <span>Gross</span>
+          <strong>{{ (current_run_summary.total_gross if current_run_summary else estimate.gross)|inr }}</strong>
+        </div>
+        <div>
+          <span>Deductions</span>
+          <strong>{{ (current_run_summary.total_deductions if current_run_summary else estimate.deductions)|inr }}</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats-grid stats-4" aria-label="Payroll snapshot">
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Monthly gross</span><span class="stat-icon tone-green">{{ icon('wallet', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ (current_run_summary.total_gross if current_run_summary else estimate.gross)|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">Salaries before statutory deductions</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Deductions</span><span class="stat-icon tone-amber">{{ icon('shield', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ (current_run_summary.total_deductions if current_run_summary else estimate.deductions)|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">PF, TDS, professional tax &amp; LOP</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Net payable</span><span class="stat-icon tone-blue">{{ icon('check-circle', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ (current_run_summary.total_net if current_run_summary else estimate.net)|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">Takes home across all employees</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Runs this year</span><span class="stat-icon tone-violet">{{ icon('file-text', 18) }}</span></div>
+      <div class="stat-value">{{ runs|selectattr('month', 'ge', current_ym[:4] ~ '-01')|list|length }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ runs|selectattr('status', 'equalto', 'paid')|list|length }} marked as paid</span></div>
+    </article>
+  </section>
+
+  <div class="payroll-grid">
+    <section class="card table-card">
+      <div class="card-head card-head-pad">
+        <div>
+          <h2>Payroll history</h2>
+          <p>Every cycle processed in this workspace</p>
+        </div>
+      </div>
+      {% if runs %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">Employees</th>
+              <th scope="col">Gross</th>
+              <th scope="col">Deductions</th>
+              <th scope="col">Net pay</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="cell-actions"><span class="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in runs %}
+            <tr>
+              <td>
+                <a class="run-month" href="{{ url_for('payroll.run_detail', run_id=r.id) }}">
+                  <span class="run-month-tile">{{ r.month_label.split(' ')[0][:3] }}</span>
+                  <span><strong>{{ r.month_label }}</strong><small>Processed {{ r.processed_label }}</small></span>
+                </a>
+              </td>
+              <td><strong>{{ r.employee_count }}</strong> <span class="muted-small">payslips</span></td>
+              <td><span class="money-cell">{{ r.total_gross|inr }}</span></td>
+              <td><span class="money-cell muted-cell">{{ r.total_deductions|inr }}</span></td>
+              <td><strong class="money-cell">{{ r.total_net|inr }}</strong></td>
+              <td>{{ badge(r.status) }}</td>
+              <td class="cell-actions">
+                <div class="row-actions">
+                  <a class="icon-btn icon-btn-soft" href="{{ url_for('payroll.export', run_id=r.id) }}" aria-label="Export {{ r.month_label }} payroll" title="Export CSV">{{ icon('download', 16) }}</a>
+                  <a class="btn btn-soft btn-xs" href="{{ url_for('payroll.run_detail', run_id=r.id) }}">View run</a>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      {{ empty_state('wallet', 'No payroll runs yet', 'Once you run your first payroll cycle it will show up here with payslips and exports.', none, none) }}
+      {% endif %}
+    </section>
+
+    <aside class="stack">
+      {% if not current_run %}
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Run a payroll cycle</h2><p>Pick the month you want to process</p></div>
+          <span class="stat-icon tone-green">{{ icon('sparkle', 18) }}</span>
+        </div>
+        <form method="post" action="{{ url_for('payroll.run') }}" class="stack-sm" data-confirm="Process payroll for the selected month? This creates payslips and can't be undone.">
+          {{ csrf_field() }}
+          <div class="field">
+            <label for="run-month">Payroll month</label>
+            <input id="run-month" name="month" type="month" value="{{ current_ym }}" max="{{ current_ym }}" required>
+            <small class="field-hint">Past months you haven't run yet can be processed too. Future months are locked.</small>
+          </div>
+          <button class="btn btn-primary btn-block" type="submit">{{ icon('check', 16) }} Process payroll</button>
+        </form>
+      </section>
+      {% endif %}
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>How salaries are calculated</h2><p>Simple, consistent structure</p></div>
+        </div>
+        <div class="salary-mix">
+          <div class="salary-mix-bar" aria-hidden="true">
+            <span style="width: 50%; background: var(--forest-700)" title="Basic 50%"></span>
+            <span style="width: 20%; background: var(--blue)" title="HRA 20%"></span>
+            <span style="width: 30%; background: var(--amber)" title="Allowances 30%"></span>
+          </div>
+          <div class="salary-mix-legend">
+            <span><i style="background: var(--forest-700)"></i>Basic <strong>50%</strong></span>
+            <span><i style="background: var(--blue)"></i>HRA <strong>20%</strong></span>
+            <span><i style="background: var(--amber)"></i>Allowances <strong>30%</strong></span>
+          </div>
+        </div>
+        <ul class="tips-list">
+          <li>{{ icon('shield', 16) }} <span><strong>PF</strong> — 12% of basic, capped at the ₹15,000 statutory wage ceiling.</span></li>
+          <li>{{ icon('file-text', 16) }} <span><strong>TDS</strong> — an 8% estimate for annual CTC above ₹12L.</span></li>
+          <li>{{ icon('info', 16) }} <span><strong>Professional tax</strong> — a flat ₹200 per month.</span></li>
+          <li>{{ icon('calendar', 16) }} <span><strong>Loss of pay</strong> — unpaid leave days prorated over 22 working days.</span></li>
+        </ul>
+      </section>
+
+      <section class="card soft-note-card">
+        <span class="stat-icon tone-blue">{{ icon('info', 18) }}</span>
+        <div>
+          <h3>Before you run payroll</h3>
+          <p>Make sure attendance is regularized and unpaid leave requests are reviewed. Deductions for unpaid days are picked up automatically from approved requests.</p>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}

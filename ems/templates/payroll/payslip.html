@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import badge %}
+{% block title %}{{ slip.month_label }} payslip · {{ slip.full_name }}{% endblock %}
+{% block body_class %}payslip-body{% endblock %}
+
+{% block content %}
+<div class="page payslip-page">
+  <div class="payslip-toolbar no-print">
+    <a class="back-link" href="{{ url_for('payroll.run_detail', run_id=slip.payroll_run_id) if is_admin else url_for('payroll.payslips') }}">
+      {{ icon('arrow-left', 16) }} {{ 'Back to ' ~ slip.month_label ~ ' run' if is_admin else 'Back to my payslips' }}
+    </a>
+    <div class="payslip-toolbar-actions">
+      <button class="btn btn-primary btn-sm" type="button" data-print-trigger>{{ icon('printer', 16) }} Print / Save as PDF</button>
+    </div>
+  </div>
+
+  <article class="payslip-sheet" aria-label="Payslip for {{ slip.full_name }}, {{ slip.month_label }}">
+    <header class="payslip-head">
+      <div class="payslip-company">
+        <div class="payslip-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2c.8 5.6 4.4 9.2 10 10-5.6.8-9.2 4.4-10 10-.8-5.6-4.4-9.2-10-10 5.6-.8 9.2-4.4 10-10Z" fill="currentColor"/></svg>
+          </span>
+          <div>
+            <strong>{{ company_name }}</strong>
+            <small>PeopleDesk demo workspace</small>
+          </div>
+        </div>
+        <p class="payslip-company-address">
+          Arka Labs Private Limited<br>
+          4th Floor, Lotus Point, 100 Feet Road<br>
+          Indiranagar, Bengaluru 560038<br>
+          people@arkalabs.test
+        </p>
+      </div>
+      <div class="payslip-title">
+        <span class="eyebrow">Payslip</span>
+        <h1>{{ slip.month_label }}</h1>
+        <div class="payslip-title-meta">
+          {{ badge(slip.status) }}
+          <span>Payslip #{{ '%05d'|format(slip.id) }}</span>
+        </div>
+        <span class="payslip-issued">Processed {{ slip.processed_at|format_timestamp }}</span>
+      </div>
+    </header>
+
+    <section class="payslip-info">
+      <div class="payslip-person">
+        <span class="avatar avatar-lg tone-{{ slip.tone }}" aria-hidden="true">{{ slip.initials }}</span>
+        <div>
+          <small>Employee</small>
+          <strong>{{ slip.full_name }}</strong>
+          <span>{{ slip.designation }} · {{ slip.department_name or 'No department' }}</span>
+        </div>
+      </div>
+      <dl class="payslip-facts">
+        <div><dt>Employee ID</dt><dd>{{ slip.emp_code }}</dd></div>
+        <div><dt>Work email</dt><dd>{{ slip.email }}</dd></div>
+        <div><dt>Employment</dt><dd>{{ slip.employment_type }} · {{ slip.work_mode }}</dd></div>
+        <div><dt>Location</dt><dd>{{ slip.location or '—' }}</dd></div>
+        <div><dt>Joined</dt><dd>{{ slip.join_date|datefmt('long') }}</dd></div>
+        <div><dt>Annual CTC</dt><dd>{{ slip.annual_ctc|inr }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="payslip-days" aria-label="Attendance basis">
+      <div><span>Working days</span><strong>{{ slip.working_days }}</strong></div>
+      <div><span>Paid days</span><strong>{{ (slip.working_days - slip.unpaid_leave_days)|round(1) }}</strong></div>
+      <div><span>Unpaid leave (LOP)</span><strong>{{ slip.unpaid_leave_days|round(1) }} day{{ '' if slip.unpaid_leave_days|round(1) == 1 else 's' }}</strong></div>
+      <div><span>Pay date</span><strong>{{ slip.paid_at|datefmt('medium') if slip.paid_at else 'Pending' }}</strong></div>
+    </section>
+
+    <section class="payslip-tables">
+      <div class="payslip-table-block">
+        <div class="payslip-table-head">
+          <h2>Earnings</h2>
+          <span>Amount (INR)</span>
+        </div>
+        <table class="payslip-table">
+          <tbody>
+            <tr><td>Basic salary <small>50% of monthly gross</small></td><td>{{ slip.basic|inr(2) }}</td></tr>
+            <tr><td>House rent allowance <small>20% of monthly gross</small></td><td>{{ slip.hra|inr(2) }}</td></tr>
+            <tr><td>Special allowances <small>30% of monthly gross</small></td><td>{{ slip.allowances|inr(2) }}</td></tr>
+          </tbody>
+          <tfoot>
+            <tr><td>Gross earnings</td><td>{{ slip.gross|inr(2) }}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="payslip-table-block">
+        <div class="payslip-table-head">
+          <h2>Deductions</h2>
+          <span>Amount (INR)</span>
+        </div>
+        <table class="payslip-table">
+          <tbody>
+            <tr><td>Provident fund (PF) <small>12% of basic, capped at ₹15,000 wage</small></td><td>{{ slip.pf|inr(2) }}</td></tr>
+            <tr><td>TDS <small>Estimated tax on annual CTC above ₹12L</small></td><td>{{ slip.tax|inr(2) }}</td></tr>
+            <tr><td>Professional tax <small>Monthly statutory levy</small></td><td>{{ slip.professional_tax|inr(2) }}</td></tr>
+            <tr><td>Loss of pay <small>{{ slip.unpaid_leave_days|round(1) }} unpaid day{{ '' if slip.unpaid_leave_days|round(1) == 1 else 's' }} of {{ slip.working_days }}</small></td><td>{{ slip.leave_deduction|inr(2) }}</td></tr>
+            {% if slip.other_deductions %}
+            <tr><td>Other deductions</td><td>{{ slip.other_deductions|inr(2) }}</td></tr>
+            {% endif %}
+          </tbody>
+          <tfoot>
+            <tr><td>Total deductions</td><td>{{ slip.total_deductions|inr(2) }}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section class="payslip-net">
+      <div>
+        <span class="eyebrow eyebrow-light">Net pay for {{ slip.month_label }}</span>
+        <strong>{{ slip.net_pay|inr(2) }}</strong>
+        <small>{{ slip.gross|inr(2) }} gross − {{ slip.total_deductions|inr(2) }} deductions</small>
+      </div>
+      <div class="payslip-net-note">
+        <span><i style="background: var(--lime)"></i>Net pay</span>
+        <span><i style="background: rgba(255,255,255,.35)"></i>Deductions</span>
+      </div>
+    </section>
+
+    <footer class="payslip-foot">
+      <p>This is a computer-generated payslip from the PeopleDesk demo workspace. Arka Labs, its people and figures here are fictional and for demonstration only.</p>
+      <p>Questions about your pay? Reach out to the People team at people@arkalabs.test.</p>
+    </footer>
+  </article>
+</div>
+{% endblock %}

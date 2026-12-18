@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, empty_state %}
+{% block title %}Employees{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">People · {{ status_counts.all }} on record</span>
+      <h1 class="display">{% if is_admin %}Employee directory{% else %}Meet the team{% endif %}</h1>
+      <p>{% if is_admin %}Everyone who makes {{ company_name }} run — search, filter and keep profiles up to date.{% else %}Find a colleague, learn what they do and see who's in which team.{% endif %}</p>
+    </div>
+    <div class="page-actions">
+      {% if is_admin %}
+      <a class="btn btn-ghost" href="{{ url_for('employees.export') }}">{{ icon('download', 17) }} Export CSV</a>
+      <a class="btn btn-primary" href="{{ url_for('employees.new') }}">{{ icon('plus', 17) }} Add employee</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <div class="filter-pills" aria-label="Filter by status">
+    <a class="filter-pill {{ 'is-active' if not status_filter else '' }}" href="{{ url_for('employees.index', q=q or none, department=dept_filter or none) }}">All <span>{{ status_counts.all }}</span></a>
+    <a class="filter-pill {{ 'is-active' if status_filter == 'active' else '' }}" href="{{ url_for('employees.index', q=q or none, department=dept_filter or none, status='active') }}">Active <span>{{ status_counts.active }}</span></a>
+    <a class="filter-pill {{ 'is-active' if status_filter == 'probation' else '' }}" href="{{ url_for('employees.index', q=q or none, department=dept_filter or none, status='probation') }}">Probation <span>{{ status_counts.probation }}</span></a>
+    <a class="filter-pill {{ 'is-active' if status_filter == 'inactive' else '' }}" href="{{ url_for('employees.index', q=q or none, department=dept_filter or none, status='inactive') }}">Inactive <span>{{ status_counts.inactive }}</span></a>
+  </div>
+
+  <form class="toolbar card" method="get" action="{{ url_for('employees.index') }}" role="search">
+    <div class="toolbar-search">
+      {{ icon('search', 18) }}
+      <input type="search" name="q" value="{{ q }}" placeholder="Search by name, role, email, ID or location…" aria-label="Search employees">
+    </div>
+    <div class="toolbar-select">
+      {{ icon('building', 17) }}
+      <select name="department" aria-label="Filter by department" data-auto-submit>
+        <option value="">All departments</option>
+        {% for d in departments %}
+        <option value="{{ d.id }}" {{ 'selected' if dept_filter == d.id else '' }}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+      {{ icon('chevron-down', 14, 'select-chevron') }}
+    </div>
+    <div class="toolbar-select">
+      {{ icon('filter', 16) }}
+      <select name="status" aria-label="Filter by status" data-auto-submit>
+        <option value="">Any status</option>
+        <option value="active" {{ 'selected' if status_filter == 'active' else '' }}>Active</option>
+        <option value="probation" {{ 'selected' if status_filter == 'probation' else '' }}>Probation</option>
+        <option value="inactive" {{ 'selected' if status_filter == 'inactive' else '' }}>Inactive</option>
+      </select>
+      {{ icon('chevron-down', 14, 'select-chevron') }}
+    </div>
+    <button class="btn btn-primary btn-sm toolbar-submit" type="submit">{{ icon('search', 15) }} Search</button>
+    {% if q or dept_filter or status_filter %}
+    <a class="toolbar-clear" href="{{ url_for('employees.index') }}">{{ icon('x', 14) }} Clear</a>
+    {% endif %}
+  </form>
+
+  <div class="list-summary">
+    <p>
+      {% if active_dept %}<span class="summary-context">{{ icon('building', 14) }} {{ active_dept.name }}</span>{% endif %}
+      Showing <strong>{{ pagination.start }}–{{ pagination.end }}</strong> of <strong>{{ pagination.total }}</strong> {{ 'employee' if pagination.total == 1 else 'employees' }}{% if q %} for “{{ q }}”{% endif %}
+    </p>
+  </div>
+
+  {% if people %}
+  <div class="card table-card">
+    <div class="table-wrap">
+      <table class="data-table people-table">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Department</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+            <th scope="col">Joined</th>
+            <th scope="col" class="cell-actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in people %}
+          <tr>
+            <td>
+              <a class="person-cell" href="{{ url_for('employees.profile', employee_id=p.id) }}">
+                {{ avatar(p.full_name, seed=p.id, size='md') }}
+                <span class="person-text">
+                  <strong>{{ p.full_name }}</strong>
+                  <small>{{ p.email }}</small>
+                </span>
+              </a>
+            </td>
+            <td>{{ dept_tag(p.department_name, p.department_color) }}</td>
+            <td>
+              <span class="role-cell"><strong>{{ p.designation }}</strong><small>{{ p.emp_code }} · {{ p.employment_type }} · {{ p.work_mode }}</small></span>
+            </td>
+            <td>{{ badge(p.status) }}</td>
+            <td><span class="date-cell">{{ p.joined_label }}</span></td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <a class="icon-btn icon-btn-soft" href="{{ url_for('employees.profile', employee_id=p.id) }}" aria-label="View {{ p.full_name }}" title="View profile">{{ icon('arrow-up-right', 17) }}</a>
+                {% if is_admin %}
+                <a class="icon-btn icon-btn-soft" href="{{ url_for('employees.edit', employee_id=p.id) }}" aria-label="Edit {{ p.full_name }}" title="Edit profile">{{ icon('edit', 16) }}</a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagination.total_pages > 1 %}
+    <div class="pagination">
+      <span class="pagination-info">Page {{ pagination.page }} of {{ pagination.total_pages }}</span>
+      <div class="pagination-links">
+        {% if pagination.has_prev %}
+        <a class="page-btn page-arrow" href="{{ url_for('employees.index', page=pagination.page - 1, q=q or none, department=dept_filter or none, status=status_filter or none) }}" aria-label="Previous page">{{ icon('chevron-left', 16) }}</a>
+        {% else %}
+        <span class="page-btn page-arrow is-disabled" aria-hidden="true">{{ icon('chevron-left', 16) }}</span>
+        {% endif %}
+        {% if pagination.pages[0] > 1 %}
+        <a class="page-btn" href="{{ url_for('employees.index', page=1, q=q or none, department=dept_filter or none, status=status_filter or none) }}">1</a>
+        {% if pagination.pages[0] > 2 %}<span class="page-gap">…</span>{% endif %}
+        {% endif %}
+        {% for n in pagination.pages %}
+        <a class="page-btn {{ 'is-active' if n == pagination.page else '' }}" href="{{ url_for('employees.index', page=n, q=q or none, department=dept_filter or none, status=status_filter or none) }}" {% if n == pagination.page %}aria-current="page"{% endif %}>{{ n }}</a>
+        {% endfor %}
+        {% if pagination.pages[-1] < pagination.total_pages %}
+        {% if pagination.pages[-1] < pagination.total_pages - 1 %}<span class="page-gap">…</span>{% endif %}
+        <a class="page-btn" href="{{ url_for('employees.index', page=pagination.total_pages, q=q or none, department=dept_filter or none, status=status_filter or none) }}">{{ pagination.total_pages }}</a>
+        {% endif %}
+        {% if pagination.has_next %}
+        <a class="page-btn page-arrow" href="{{ url_for('employees.index', page=pagination.page + 1, q=q or none, department=dept_filter or none, status=status_filter or none) }}" aria-label="Next page">{{ icon('chevron-right', 16) }}</a>
+        {% else %}
+        <span class="page-btn page-arrow is-disabled" aria-hidden="true">{{ icon('chevron-right', 16) }}</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="card">
+    {{ empty_state('search', 'No teammates match those filters', 'Try a different name, role or team — or clear the filters to browse everyone.', url_for('employees.index'), 'Clear filters') }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

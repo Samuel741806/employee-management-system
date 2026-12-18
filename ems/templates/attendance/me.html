@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import badge, empty_state, clock_card %}
+{% block title %}My attendance{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">My workspace · Time &amp; attendance</span>
+      <h1 class="display">My attendance</h1>
+      <p>Clock in and out, see your month at a glance and keep track of the hours you've put in.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{{ url_for('leave.index') }}">{{ icon('calendar', 17) }} Request leave</a>
+    </div>
+  </header>
+
+  {{ clock_card(today_row, today_label, url_for('attendance.index')) }}
+
+  <div class="att-me-grid">
+    <section class="card cal-card">
+      <div class="card-head">
+        <div>
+          <h2>{{ month.label }}</h2>
+          <p>{{ month.summary.marked_days }} day{{ '' if month.summary.marked_days == 1 else 's' }} marked this month</p>
+        </div>
+        <div class="month-nav">
+          <a class="icon-btn icon-btn-soft" href="{{ url_for('attendance.index', month=month.prev_ym) }}" aria-label="Previous month">{{ icon('chevron-left', 17) }}</a>
+          {% if month.can_next %}
+          <a class="icon-btn icon-btn-soft" href="{{ url_for('attendance.index', month=month.next_ym) }}" aria-label="Next month">{{ icon('chevron-right', 17) }}</a>
+          {% else %}
+          <span class="icon-btn icon-btn-soft is-disabled" aria-hidden="true">{{ icon('chevron-right', 17) }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="cal-grid-wrap">
+        <div class="cal-weekdays">
+          {% for day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<span>{{ day }}</span>{% endfor %}
+        </div>
+        <div class="cal-grid">
+          {% for week in month.weeks %}
+            {% for cell in week %}
+              {% if cell.in_month %}
+              <div class="cal-cell cal-{{ cell.status }} {{ 'is-today' if cell.is_today else '' }}" title="{{ cell.iso }} · {{ cell.status_label }}{% if cell.leave_type_name %} ({{ cell.leave_type_name }}){% endif %}">
+                <span class="cal-day">{{ cell.day }}</span>
+                {% if cell.status in ['present', 'remote', 'late', 'on_leave', 'absent', 'half_day'] %}
+                <span class="cal-status"><i class="cal-dot cal-bg-{{ cell.status }}"></i>{{ {'present': 'Present', 'remote': 'Remote', 'late': 'Late', 'on_leave': 'Leave', 'absent': 'Absent', 'half_day': 'Half day'}.get(cell.status) }}</span>
+                {% elif cell.is_today %}
+                <span class="cal-status cal-status-muted">Today</span>
+                {% endif %}
+              </div>
+              {% else %}
+              <div class="cal-cell is-outside" aria-hidden="true"></div>
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+      <div class="cal-legend">
+        <span><i class="cal-dot cal-bg-present"></i>Present</span>
+        <span><i class="cal-dot cal-bg-remote"></i>Remote</span>
+        <span><i class="cal-dot cal-bg-late"></i>Late</span>
+        <span><i class="cal-dot cal-bg-on_leave"></i>Leave</span>
+        <span><i class="cal-dot cal-bg-absent"></i>Absent</span>
+        <span><i class="cal-dot cal-bg-half_day"></i>Half day</span>
+      </div>
+    </section>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Monthly summary</h2>
+            <p>{{ month.label }} · {{ month.summary.total_hours_label }} logged in total</p>
+          </div>
+          <span class="stat-icon tone-blue">{{ icon('chart', 18) }}</span>
+        </div>
+        <div class="me-summary-grid">
+          <div class="me-summary-tile tone-green"><span>Present</span><strong>{{ month.summary.present }}</strong><small>{{ month.summary.late }} late arrival{{ '' if month.summary.late == 1 else 's' }}</small></div>
+          <div class="me-summary-tile tone-blue"><span>Remote</span><strong>{{ month.summary.remote }}</strong><small>day{{ '' if month.summary.remote == 1 else 's' }} from home</small></div>
+          <div class="me-summary-tile tone-violet"><span>Leave</span><strong>{{ month.summary.on_leave }}</strong><small>day{{ '' if month.summary.on_leave == 1 else 's' }} on leave</small></div>
+          <div class="me-summary-tile tone-amber"><span>Avg. hours</span><strong>{{ month.summary.avg_hours_label }}</strong><small>per working day</small></div>
+        </div>
+        <div class="me-summary-foot">
+          <span><i class="cal-dot cal-bg-absent"></i>{{ month.summary.absent }} absent</span>
+          <span><i class="cal-dot cal-bg-half_day"></i>{{ month.summary.half_day }} half day</span>
+          <span><i class="cal-dot cal-bg-none"></i>{{ month.summary.marked_days }} marked</span>
+        </div>
+      </section>
+
+      <section class="card leave-cta-card">
+        <span class="stat-icon tone-amber">{{ icon('sun', 19) }}</span>
+        <div>
+          <h3>Planning some time away?</h3>
+          <p>Check your balances and send a leave request in a couple of clicks.</p>
+        </div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('leave.index') }}">Open leave {{ icon('arrow-right', 15) }}</a>
+      </section>
+    </div>
+  </div>
+
+  <section class="card table-card">
+    <div class="card-head card-head-pad">
+      <div>
+        <h2>Attendance log</h2>
+        <p>{{ month.label }} · {{ month.records|length }} record{{ '' if month.records|length == 1 else 's' }}</p>
+      </div>
+    </div>
+    {% if month.records %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Status</th>
+            <th scope="col">Check in</th>
+            <th scope="col">Check out</th>
+            <th scope="col">Hours</th>
+            <th scope="col">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rec in month.records %}
+          <tr>
+            <td><span class="date-cell"><strong>{{ rec.weekday }}</strong> · {{ rec.date_label }}</span></td>
+            <td>{{ badge(rec.status, rec.status_label) }}</td>
+            <td><span class="time-cell">{{ rec.check_in_label }}</span></td>
+            <td><span class="time-cell">{{ rec.check_out_label }}</span></td>
+            <td><strong class="hours-cell">{{ rec.hours_label }}</strong></td>
+            <td class="muted-cell">{{ rec.notes or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty-state empty-state-pad">
+      <div class="empty-icon">{{ icon('calendar', 26) }}</div>
+      <h3>Nothing recorded for {{ month.label }}</h3>
+      <p>Attendance will appear here as you clock in and out during the month.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, csrf_field %}
+{% block title %}Account settings{% endblock %}
+
+{% block content %}
+<div class="page page-medium">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Account · Security</span>
+      <h1 class="display">Account <em>settings</em></h1>
+      <p>Manage how you sign in to PeopleDesk and keep your account secure.</p>
+    </div>
+  </header>
+
+  <div class="account-grid">
+    <section class="card account-profile-card">
+      <div class="account-profile-head">
+        {{ avatar(current_user.first_name ~ ' ' ~ current_user.last_name, seed=current_user.employee_id or current_user.email, size='xl') }}
+        <div>
+          <div class="profile-hero-tags">
+            <span class="badge badge-{{ 'amber' if is_admin else 'green' }}"><span class="badge-dot"></span>{{ 'HR Admin' if is_admin else 'Employee' }}</span>
+            {% if employee %}{{ badge(employee.status) }}{% endif %}
+          </div>
+          <h2>{{ current_user.first_name }} {{ current_user.last_name }}</h2>
+          <p>{{ current_user.designation or 'Team member' }}{% if current_user.department_name %} · {{ current_user.department_name }}{% endif %}</p>
+        </div>
+      </div>
+      <div class="account-facts">
+        <div>
+          <span class="detail-icon">{{ icon('mail', 17) }}</span>
+          <div><small>Sign-in email</small><strong>{{ current_user.email }}</strong></div>
+        </div>
+        {% if current_user.employee_id %}
+        <div>
+          <span class="detail-icon">{{ icon('briefcase', 17) }}</span>
+          <div><small>Employee ID</small><strong>{{ current_user.emp_code }}</strong></div>
+        </div>
+        <div>
+          <span class="detail-icon">{{ icon('building', 17) }}</span>
+          <div><small>Department</small><div>{{ dept_tag(current_user.department_name, current_user.department_color) }}</div></div>
+        </div>
+        {% endif %}
+        <div>
+          <span class="detail-icon">{{ icon('shield', 17) }}</span>
+          <div><small>Workspace access</small><strong>{{ 'Full HR admin access' if is_admin else 'Self-service access' }}</strong></div>
+        </div>
+      </div>
+      {% if current_user.employee_id %}
+      <a class="btn btn-soft btn-block" href="{{ url_for('employees.profile', employee_id=current_user.employee_id) }}">{{ icon('user', 16) }} View my profile</a>
+      {% endif %}
+    </section>
+
+    <div class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>Change password</h2>
+            <p>Choose something strong that you don't use elsewhere</p>
+          </div>
+          <span class="stat-icon tone-green">{{ icon('lock', 18) }}</span>
+        </div>
+        <form method="post" action="{{ url_for('auth.account') }}" class="form-stack" data-password-form novalidate>
+          {{ csrf_field() }}
+          <div class="field">
+            <label for="current-password">Current password</label>
+            <div class="input-icon input-icon-action">
+              {{ icon('lock', 18) }}
+              <input id="current-password" name="current_password" type="password" placeholder="Enter your current password" autocomplete="current-password" required>
+              <button class="input-reveal" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+                <span data-eye-show>{{ icon('eye', 18) }}</span>
+                <span data-eye-hide hidden>{{ icon('eye-off', 18) }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="new-password">New password</label>
+              <div class="input-icon input-icon-action">
+                {{ icon('lock', 18) }}
+                <input id="new-password" name="new_password" type="password" placeholder="At least 8 characters" autocomplete="new-password" required minlength="8" data-new-password>
+                <button class="input-reveal" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+                  <span data-eye-show>{{ icon('eye', 18) }}</span>
+                  <span data-eye-hide hidden>{{ icon('eye-off', 18) }}</span>
+                </button>
+              </div>
+              <small class="field-hint">Mix letters and numbers — 8 characters minimum.</small>
+            </div>
+            <div class="field">
+              <label for="confirm-password">Confirm new password</label>
+              <div class="input-icon input-icon-action">
+                {{ icon('lock', 18) }}
+                <input id="confirm-password" name="confirm_password" type="password" placeholder="Repeat the new password" autocomplete="new-password" required data-confirm-password>
+                <button class="input-reveal" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+                  <span data-eye-show>{{ icon('eye', 18) }}</span>
+                  <span data-eye-hide hidden>{{ icon('eye-off', 18) }}</span>
+                </button>
+              </div>
+              <small class="field-hint field-hint-warn" data-password-match hidden>Passwords don't match yet.</small>
+            </div>
+          </div>
+          <div class="password-strength" data-password-strength aria-live="polite">
+            <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <small data-strength-label>Password strength: waiting for input</small>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">{{ icon('shield', 16) }} Update password</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card soft-note-card">
+        <span class="stat-icon tone-amber">{{ icon('info', 18) }}</span>
+        <div>
+          <h3>Demo workspace reminder</h3>
+          <p>This is a demo workspace seeded with fictional Arka Labs data. You can change your password freely — the demo accounts on the sign-in page use their original credentials, so keep a note if you change one of them.</p>
+        </div>
+      </section>
+
+      <section class="card signout-card">
+        <div>
+          <h3>Finished for now?</h3>
+          <p>Sign out securely from this browser. Any unsaved changes will be lost.</p>
+        </div>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          {{ csrf_field() }}
+          <button class="btn btn-danger-ghost" type="submit">{{ icon('log-out', 16) }} Sign out</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

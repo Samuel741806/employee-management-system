@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, csrf_field %}
+{% block title %}Sign in{% endblock %}
+{% block body_class %}login-body{% endblock %}
+
+{% block public_content %}
+<div class="login-page">
+  <section class="login-visual" aria-label="About PeopleDesk">
+    <div class="login-visual-glow" aria-hidden="true"></div>
+    <div class="login-visual-grid" aria-hidden="true"></div>
+
+    <a class="brand brand-light" href="{{ url_for('auth.login') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2c.8 5.6 4.4 9.2 10 10-5.6.8-9.2 4.4-10 10-.8-5.6-4.4-9.2-10-10 5.6-.8 9.2-4.4 10-10Z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text">
+        <strong>PeopleDesk</strong>
+        <small>{{ company_name }} · Workspace</small>
+      </span>
+    </a>
+
+    <div class="login-visual-copy">
+      <span class="visual-eyebrow">{{ icon('sparkle', 15) }} Employee management, minus the busywork</span>
+      <h1>Your people,<br>in one <em>calm</em> place.</h1>
+      <p>Attendance, leave, payroll and everything in between — brought together in a workspace your whole team will actually enjoy opening.</p>
+    </div>
+
+    <div class="login-preview" aria-hidden="true">
+      <div class="preview-card preview-card-main">
+        <div class="preview-card-head">
+          <div>
+            <span>Today at Arka Labs</span>
+            <strong>26 of 28 in</strong>
+          </div>
+          <span class="preview-pill"><span class="pulse-dot"></span> Live</span>
+        </div>
+        <div class="preview-bars">
+          {% for h in [68, 82, 74, 90, 86, 94, 88, 97, 91, 95, 89, 99] %}
+          <span style="height: {{ h }}%" class="{{ 'is-today' if loop.last else '' }}"></span>
+          {% endfor %}
+        </div>
+        <div class="preview-card-foot">
+          <div class="avatar-stack">
+            <span class="avatar avatar-xs tone-1">AM</span>
+            <span class="avatar avatar-xs tone-3">AN</span>
+            <span class="avatar avatar-xs tone-5">KN</span>
+            <span class="avatar avatar-xs tone-6">DS</span>
+            <span class="avatar avatar-xs avatar-more">+9</span>
+          </div>
+          <span>3 teams firing on all cylinders</span>
+        </div>
+      </div>
+      <div class="preview-float preview-float-top">
+        <span class="preview-float-icon tone-lime">{{ icon('calendar', 16) }}</span>
+        <div><strong>Leave request approved</strong><small>Aarav · 3 days · Munnar</small></div>
+      </div>
+      <div class="preview-float preview-float-bottom">
+        <span class="preview-float-icon tone-blue">{{ icon('wallet', 16) }}</span>
+        <div><strong>Payroll, ready in a click</strong><small>December · 28 employees</small></div>
+      </div>
+    </div>
+
+    <p class="login-visual-foot">A fictional demo workspace for Arka Labs <span>·</span> No real people data here.</p>
+  </section>
+
+  <section class="login-panel">
+    <div class="login-card">
+      <div class="login-heading">
+        <span class="eyebrow">Welcome back</span>
+        <h2>Sign in to your workspace</h2>
+        <p>Use your work email and password, or jump straight in with a demo account below.</p>
+      </div>
+
+      <form method="post" action="{{ url_for('auth.login') }}" class="form-stack" novalidate>
+        {{ csrf_field() }}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <div class="field">
+          <label for="email">Work email</label>
+          <div class="input-icon">
+            {{ icon('mail', 18) }}
+            <input id="email" name="email" type="email" value="{{ email }}" placeholder="you@arkalabs.test" autocomplete="username" required autofocus>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label-row">
+            <label for="password">Password</label>
+          </div>
+          <div class="input-icon input-icon-action">
+            {{ icon('lock', 18) }}
+            <input id="password" name="password" type="password" placeholder="Your password" autocomplete="current-password" required data-password-input>
+            <button class="input-reveal" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">
+              <span data-eye-show>{{ icon('eye', 18) }}</span>
+              <span data-eye-hide hidden>{{ icon('eye-off', 18) }}</span>
+            </button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-lg btn-block" type="submit">Sign in {{ icon('arrow-right', 18) }}</button>
+      </form>
+
+      <div class="login-divider"><span>or explore with a demo account</span></div>
+
+      <div class="demo-grid">
+        <button type="button" class="demo-account" data-demo-fill data-email="{{ demo_admin_email }}" data-password="{{ demo_admin_password }}">
+          <span class="demo-account-icon">{{ icon('shield', 19) }}</span>
+          <span class="demo-account-text">
+            <strong>HR Admin</strong>
+            <small>{{ demo_admin_email }}</small>
+          </span>
+          <span class="demo-account-action">Use {{ icon('arrow-right', 14) }}</span>
+        </button>
+        <button type="button" class="demo-account" data-demo-fill data-email="{{ demo_employee_email }}" data-password="{{ demo_employee_password }}">
+          <span class="demo-account-icon tone-coral">{{ icon('user', 19) }}</span>
+          <span class="demo-account-text">
+            <strong>Employee</strong>
+            <small>{{ demo_employee_email }}</small>
+          </span>
+          <span class="demo-account-action">Use {{ icon('arrow-right', 14) }}</span>
+        </button>
+      </div>
+      <p class="demo-passwords">Admin: <code>{{ demo_admin_password }}</code> <span>·</span> Employee: <code>{{ demo_employee_password }}</code></p>
+    </div>
+    <p class="login-copyright">© {{ current_year }} PeopleDesk · A calm place for people operations.</p>
+  </section>
+</div>
+{% endblock %}

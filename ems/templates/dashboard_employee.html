@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, leave_type_chip, clock_card, csrf_field %}
+{% block title %}My dashboard{% endblock %}
+
+{% block content %}
+<div class="page dashboard-page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">My workspace · {{ today_short }}</span>
+      <h1 class="display">Good {{ greeting|replace('Good ', '') }}, <em>{{ current_user.first_name }}</em>.</h1>
+      <p>{{ today_label }} · Here's your day at {{ company_name }} at a glance.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{{ url_for('attendance.index') }}">{{ icon('clock', 17) }} My attendance</a>
+      <a class="btn btn-primary" href="{{ url_for('leave.index') }}">{{ icon('plus', 17) }} Request leave</a>
+    </div>
+  </header>
+
+  <section class="stats-grid stats-4" aria-label="My snapshot">
+    <article class="stat-card stat-dark">
+      <div class="stat-top">
+        <span class="stat-label">Available leave</span>
+        <span class="stat-icon">{{ icon('calendar', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ totals.remaining|round|int }}<span class="stat-unit">days</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-lime">{{ icon('sparkle', 14) }} {{ totals.used|round|int }} used of {{ totals.allocated|round|int }} paid days</span>
+        <span class="stat-sub">Across annual, sick &amp; casual leave</span>
+      </div>
+      <span class="stat-sparkle" aria-hidden="true">{{ icon('sparkle', 74) }}</span>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Days in office</span>
+        <span class="stat-icon tone-green">{{ icon('building', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ month.summary.days_in_office }}<span class="stat-unit">in {{ today_label.split(',')[0] }}'s month</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-green">{{ icon('laptop', 14) }} {{ month.summary.remote }} remote day{{ '' if month.summary.remote == 1 else 's' }}</span>
+        <span class="stat-sub">{{ month.label }} · {{ month.summary.present }} present, {{ month.summary.late }} late</span>
+      </div>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Pending requests</span>
+        <span class="stat-icon tone-amber">{{ icon('calendar', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ pending_count }}</div>
+      <div class="stat-foot">
+        {% if pending_count %}
+        <span class="stat-trend trend-amber">{{ icon('clock', 14) }} Waiting for approval</span>
+        <span class="stat-sub">We'll notify you once it's reviewed</span>
+        {% else %}
+        <span class="stat-trend trend-green">{{ icon('check-circle', 14) }} Nothing pending</span>
+        <span class="stat-sub">Planning a break? Send a request anytime</span>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Latest payslip</span>
+        <span class="stat-icon tone-blue">{{ icon('wallet', 19) }}</span>
+      </div>
+      {% if latest_payslip %}
+      <div class="stat-value stat-value-money">{{ latest_payslip.net_pay|inr }}</div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-blue">{{ icon('file-text', 14) }} {{ latest_payslip.month_label }}</span>
+        <span class="stat-sub">{{ latest_payslip.status|title }} · <a class="inline-link" href="{{ url_for('payroll.payslip', payslip_id=latest_payslip.id) }}">View payslip</a></span>
+      </div>
+      {% else %}
+      <div class="stat-value stat-value-money">—</div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-blue">{{ icon('info', 14) }} No payslip yet</span>
+        <span class="stat-sub">Your first payslip will appear here</span>
+      </div>
+      {% endif %}
+    </article>
+  </section>
+
+  <section class="dash-grid-2-1">
+    <div class="stack">
+      {{ clock_card(today_row, today_label, url_for('dashboard.index')) }}
+
+      <article class="card month-card">
+        <div class="card-head">
+          <div>
+            <h2>{{ month.label }} at a glance</h2>
+            <p>{{ month.summary.marked_days }} day{{ '' if month.summary.marked_days == 1 else 's' }} marked · avg {{ month.summary.avg_hours_label }} per day</p>
+          </div>
+          <a class="link-arrow" href="{{ url_for('attendance.index') }}">Full attendance {{ icon('arrow-right', 15) }}</a>
+        </div>
+        <div class="mini-cal">
+          <div class="mini-cal-head">
+            {% for day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<span>{{ day }}</span>{% endfor %}
+          </div>
+          <div class="mini-cal-grid">
+            {% for week in month.weeks %}
+              {% for cell in week %}
+                {% if cell.in_month %}
+                <div class="mini-cal-cell cal-{{ cell.status }} {{ 'is-today' if cell.is_today else '' }}" title="{{ cell.iso }} · {{ cell.status_label }}{% if cell.leave_type_name %} ({{ cell.leave_type_name }}){% endif %}">
+                  <span class="mini-cal-day">{{ cell.day }}</span>
+                  {% if cell.status in ['present', 'remote', 'late', 'on_leave', 'absent', 'half_day'] %}
+                  <span class="mini-cal-tag">{{ {'present': 'Present', 'remote': 'Remote', 'late': 'Late', 'on_leave': 'Leave', 'absent': 'Absent', 'half_day': 'Half day'}.get(cell.status, cell.status) }}</span>
+                  {% elif cell.is_today %}
+                  <span class="mini-cal-tag">Today</span>
+                  {% endif %}
+                </div>
+                {% else %}
+                <div class="mini-cal-cell is-outside" aria-hidden="true"></div>
+                {% endif %}
+              {% endfor %}
+            {% endfor %}
+          </div>
+        </div>
+        <div class="cal-legend">
+          <span><i class="cal-dot cal-bg-present"></i>Present</span>
+          <span><i class="cal-dot cal-bg-remote"></i>Remote</span>
+          <span><i class="cal-dot cal-bg-late"></i>Late</span>
+          <span><i class="cal-dot cal-bg-on_leave"></i>Leave</span>
+          <span><i class="cal-dot cal-bg-absent"></i>Absent</span>
+          <span><i class="cal-dot cal-bg-half_day"></i>Half day</span>
+        </div>
+      </article>
+    </div>
+
+    <div class="stack">
+      <article class="card balances-card">
+        <div class="card-head">
+          <div>
+            <h2>Leave balances</h2>
+            <p>{{ year }} entitlement</p>
+          </div>
+          <a class="link-arrow" href="{{ url_for('leave.index') }}">Manage {{ icon('arrow-right', 15) }}</a>
+        </div>
+        <div class="balance-list">
+          {% for b in balances %}
+          <div class="balance-row">
+            <div class="balance-top">
+              <span class="balance-name"><i style="background: {{ b.color }}"></i>{{ b.name }}</span>
+              {% if b.allocated %}
+              <span class="balance-count"><strong>{{ b.remaining|round|int }}</strong> / {{ b.allocated|round|int }} days left</span>
+              {% else %}
+              <span class="balance-count"><strong>As needed</strong></span>
+              {% endif %}
+            </div>
+            <div class="balance-track"><span style="width: {{ b.percent_used }}%; background: {{ b.color }}"></span></div>
+            <small class="balance-note">{% if b.allocated %}{{ b.used|round|int }} used{% else %}Leave without pay{% endif %}</small>
+          </div>
+          {% endfor %}
+        </div>
+        <a class="btn btn-soft btn-block" href="{{ url_for('leave.index') }}">{{ icon('plus', 16) }} Request time off</a>
+      </article>
+
+      <article class="card celebrations-card">
+        <div class="card-head">
+          <div>
+            <h2>Celebrations ahead</h2>
+            <p>Birthdays &amp; work anniversaries</p>
+          </div>
+          <span class="stat-icon tone-coral">{{ icon('gift', 18) }}</span>
+        </div>
+        {% if celebrations %}
+        <div class="celebration-list">
+          {% for c in celebrations %}
+          <a class="celebration-row" href="{{ url_for('employees.profile', employee_id=c.employee_id) }}">
+            {{ avatar(c.name, seed=c.employee_id, size='md') }}
+            <span class="celebration-text">
+              <strong>{{ c.name }}</strong>
+              <small>{{ c.note }} · {{ c.designation }}</small>
+            </span>
+            <span class="celebration-when {{ 'is-soon' if c.delta <= 1 else '' }}">{{ c.when }}</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="mini-empty">
+          <span class="mini-empty-icon tone-coral">{{ icon('cake', 24) }}</span>
+          <div><strong>Nothing in the next 30 days</strong><p>Birthdays and anniversaries will show up here.</p></div>
+        </div>
+        {% endif %}
+      </article>
+    </div>
+  </section>
+
+  <section class="dash-grid-2-1">
+    <article class="card notice-board-card">
+      <div class="card-head">
+        <div>
+          <h2>Notice board</h2>
+          <p>What's new at {{ company_name }}</p>
+        </div>
+        <span class="stat-icon tone-amber">{{ icon('pin', 18) }}</span>
+      </div>
+      {% if announcements %}
+      <div class="notice-cards">
+        {% for note in announcements %}
+        <div class="notice-card-item">
+          <div class="notice-meta">
+            <span class="notice-cat">{{ note.category }}</span>
+            <span>{{ note.author_first }} · {{ note.when }}</span>
+            {% if note.pinned %}<span class="pin-flag">{{ icon('pin', 12) }} Pinned</span>{% endif %}
+          </div>
+          <h3>{{ note.title }}</h3>
+          <p>{{ note.body }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mini-empty">
+        <span class="mini-empty-icon tone-amber">{{ icon('pin', 24) }}</span>
+        <div><strong>No notices yet</strong><p>Company updates will appear here.</p></div>
+      </div>
+      {% endif %}
+    </article>
+
+    <article class="card away-card">
+      <div class="card-head">
+        <div>
+          <h2>Team time off</h2>
+          <p>Who's away in the coming days</p>
+        </div>
+        <span class="stat-icon tone-violet">{{ icon('sun', 18) }}</span>
+      </div>
+      {% if upcoming_leaves %}
+      <div class="away-upcoming">
+        {% for leave in upcoming_leaves %}
+        <div class="upcoming-row">
+          {{ avatar(leave.full_name, seed=leave.employee_id, size='sm') }}
+          <div class="upcoming-text">
+            <strong>{{ leave.full_name }}</strong>
+            <small>{{ leave.date_range_label }} · {{ leave.days_label }}</small>
+          </div>
+          <div class="upcoming-side">
+            {{ leave_type_chip(leave.leave_type_name, leave.leave_type_color, leave.leave_paid) }}
+            <small>{{ leave.when_label }}</small>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mini-empty">
+        <span class="mini-empty-icon tone-violet">{{ icon('sun', 24) }}</span>
+        <div><strong>Everyone's around</strong><p>No approved team leave coming up.</p></div>
+      </div>
+      {% endif %}
+    </article>
+  </section>
+</div>
+{% endblock %}

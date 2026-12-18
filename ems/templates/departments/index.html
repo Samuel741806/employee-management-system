@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, csrf_field %}
+{% block title %}Departments{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Organization · {{ departments|length }} teams</span>
+      <h1 class="display">Departments</h1>
+      <p>The teams that make {{ company_name }} tick. Assign heads, keep descriptions fresh and see how each group is growing.</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-primary" type="button" data-dialog-open="dept-dialog" data-dept-new="1">{{ icon('plus', 17) }} Add department</button>
+    </div>
+  </header>
+
+  <section class="stats-grid stats-4" aria-label="Department summary">
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Departments</span><span class="stat-icon tone-blue">{{ icon('building', 18) }}</span></div>
+      <div class="stat-value">{{ departments|length }}</div>
+      <div class="stat-foot"><span class="stat-sub">Across {{ company_name }}</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">People in teams</span><span class="stat-icon tone-green">{{ icon('users', 18) }}</span></div>
+      <div class="stat-value">{{ total_headcount }}</div>
+      <div class="stat-foot"><span class="stat-sub">Active &amp; probation employees</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Largest team</span><span class="stat-icon tone-amber">{{ icon('trending-up', 18) }}</span></div>
+      <div class="stat-value stat-value-text">{{ largest.name if largest else '—' }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ largest.member_count if largest else 0 }} people · led by {{ largest.head_name.split(' ')[0] if largest and largest.head_name else 'unassigned' }}</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Annual payroll</span><span class="stat-icon tone-violet">{{ icon('wallet', 18) }}</span></div>
+      <div class="stat-value">{{ total_payroll|compact_inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ (total_payroll / 12)|compact_inr }} monthly run-rate</span></div>
+    </article>
+  </section>
+
+  <section class="dept-grid">
+    {% for dept in departments %}
+    <article class="dept-card" style="--dept-color: {{ dept.color }}">
+      <div class="dept-card-top">
+        <div class="dept-card-id">
+          <span class="dept-tile">{{ dept.code }}</span>
+          <div>
+            <h2>{{ dept.name }}</h2>
+            <span class="dept-code">{{ dept.code }} · {{ dept.member_count }} {{ 'person' if dept.member_count == 1 else 'people' }}</span>
+          </div>
+        </div>
+        <button class="icon-btn icon-btn-soft" type="button" aria-label="Edit {{ dept.name }}"
+                data-dialog-open="dept-dialog"
+                data-dept-id="{{ dept.id }}"
+                data-dept-name="{{ dept.name }}"
+                data-dept-code="{{ dept.code }}"
+                data-dept-description="{{ dept.description or '' }}"
+                data-dept-color="{{ dept.color }}"
+                data-dept-head="{{ dept.head_id or '' }}"
+                data-dept-members="{{ dept.member_count }}">{{ icon('edit', 16) }}</button>
+      </div>
+      <p class="dept-desc">{{ dept.description or 'No description yet.' }}</p>
+
+      <div class="dept-head-row">
+        <span class="mini-label">Department head</span>
+        {% if dept.head_name %}
+        <div class="dept-head-person">
+          {{ avatar(dept.head_name, seed=dept.head_id, size='sm') }}
+          <div><strong>{{ dept.head_name }}</strong><small>{{ dept.head_designation }}</small></div>
+        </div>
+        {% else %}
+        <p class="muted-small">No head assigned yet.</p>
+        {% endif %}
+      </div>
+
+      <div class="dept-card-foot">
+        <div class="dept-members">
+          <div class="avatar-stack">
+            {% for m in dept.members %}
+            {{ avatar(m.first_name ~ ' ' ~ m.last_name, seed=m.id, size='xs') }}
+            {% endfor %}
+            {% if dept.member_count > dept.members|length %}
+            <span class="avatar avatar-xs avatar-more">+{{ dept.member_count - dept.members|length }}</span>
+            {% endif %}
+          </div>
+          <small>{{ dept.annual_payroll|compact_inr }} annual payroll</small>
+        </div>
+        <a class="link-arrow" href="{{ url_for('employees.index', department=dept.id) }}">View team {{ icon('arrow-right', 15) }}</a>
+      </div>
+    </article>
+    {% else %}
+    <div class="card">{{ empty_state('building', 'No departments yet', 'Create your first department to start grouping employees.') }}</div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}
+
+{% block dialogs %}
+<dialog class="dialog" id="dept-dialog" aria-labelledby="dept-dialog-title">
+  <form method="post" action="{{ url_for('departments.save') }}" class="dialog-form" data-dept-form>
+    {{ csrf_field() }}
+    <input type="hidden" name="id" value="">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">Departments</span>
+        <h2 id="dept-dialog-title" data-dept-dialog-title>Add a department</h2>
+      </div>
+      <button class="icon-btn" type="button" data-dialog-close aria-label="Close dialog">{{ icon('x', 18) }}</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field-row">
+        <div class="field field-grow">
+          <label for="dept-name">Department name</label>
+          <input id="dept-name" name="name" type="text" maxlength="60" placeholder="e.g. Data & Insights" required>
+        </div>
+        <div class="field field-code">
+          <label for="dept-code">Code</label>
+          <input id="dept-code" name="code" type="text" maxlength="6" placeholder="DAT" required>
+        </div>
+      </div>
+      <div class="field">
+        <label for="dept-description">What does this team do?</label>
+        <textarea id="dept-description" name="description" rows="3" maxlength="320" placeholder="A sentence or two for the directory…"></textarea>
+      </div>
+      <div class="field">
+        <label for="dept-head">Department head</label>
+        <div class="select-wrap">
+          <select id="dept-head" name="head_id">
+            <option value="">No head assigned</option>
+            {% for h in heads %}
+            <option value="{{ h.id }}">{{ h.first_name }} {{ h.last_name }} — {{ h.designation }}</option>
+            {% endfor %}
+          </select>
+          {{ icon('chevron-down', 15) }}
+        </div>
+      </div>
+      <div class="field">
+        <label>Accent colour</label>
+        <div class="swatch-row">
+          {% for c in palette %}
+          <label class="swatch" style="--swatch: {{ c }}" title="{{ c }}">
+            <input type="radio" name="color" value="{{ c }}" {{ 'checked' if loop.first else '' }}>
+            <span class="swatch-dot"></span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="dialog-foot dialog-foot-split">
+      <div class="dialog-danger" data-dept-delete-wrap hidden>
+        <button class="btn btn-danger-ghost btn-sm" type="submit" form="dept-delete-form" data-confirm="Delete this department? This can't be undone.">{{ icon('trash', 15) }} Delete</button>
+        <small data-dept-delete-note></small>
+      </div>
+      <div class="dialog-foot-actions">
+        <button class="btn btn-ghost" type="button" data-dialog-close>Cancel</button>
+        <button class="btn btn-primary" type="submit">{{ icon('check', 16) }} <span data-dept-submit-label>Save department</span></button>
+      </div>
+    </div>
+  </form>
+  <form method="post" action="" id="dept-delete-form" data-dept-delete-form data-action-template="{{ url_for('departments.delete', dept_id=0) }}" hidden>
+    {{ csrf_field() }}
+  </form>
+</dialog>
+{% endblock %}

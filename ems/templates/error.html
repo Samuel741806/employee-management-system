@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import csrf_field %}
+{% block title %}{{ title }}{% endblock %}
+{% block body_class %}error-body{% endblock %}
+
+{% macro error_inner() %}
+<div class="error-page">
+  <div class="error-card">
+    <div class="error-visual" aria-hidden="true">
+      <span class="error-code">{{ code }}</span>
+      <span class="error-orbit error-orbit-1"></span>
+      <span class="error-orbit error-orbit-2"></span>
+      <span class="error-sparkle">{{ icon('sparkle', 34) }}</span>
+    </div>
+    <span class="eyebrow">Error {{ code }}</span>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <div class="error-actions">
+      {% if current_user %}
+      <a class="btn btn-primary" href="{{ url_for('dashboard.index') }}">{{ icon('home', 17) }} Back to dashboard</a>
+      {% else %}
+      <a class="btn btn-primary" href="{{ url_for('auth.login') }}">{{ icon('arrow-right', 17) }} Go to sign in</a>
+      {% endif %}
+      <button class="btn btn-ghost" type="button" data-history-back>{{ icon('arrow-left', 17) }} Go back</button>
+    </div>
+    {% if current_user %}
+    <p class="error-hint">Or jump to <a class="inline-link" href="{{ url_for('employees.index') }}">the directory</a>{% if is_admin %} or <a class="inline-link" href="{{ url_for('reports.index') }}">reports</a>{% endif %}.</p>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% block content %}{{ error_inner() }}{% endblock %}
+{% block public_content %}{{ error_inner() }}{% endblock %}

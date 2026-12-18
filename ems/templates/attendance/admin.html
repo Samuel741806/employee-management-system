@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, empty_state, csrf_field %}
+{% block title %}Attendance register{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Time &amp; attendance</span>
+      <h1 class="display">Attendance register</h1>
+      <p>See who's in, who's remote and who's away. Regularize a record whenever something needs a human touch.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{{ url_for('attendance.export', date=selected_iso) }}">{{ icon('download', 17) }} Export CSV</a>
+      <button class="btn btn-primary" type="button" data-dialog-open="attendance-dialog" data-att-add="1">{{ icon('edit', 16) }} Regularize attendance</button>
+    </div>
+  </header>
+
+  <div class="card date-bar">
+    <div class="date-nav">
+      <a class="icon-btn icon-btn-soft" href="{{ url_for('attendance.index', date=prev_iso) }}" aria-label="Previous day">{{ icon('chevron-left', 18) }}</a>
+      <div class="date-current">
+        <span class="stat-icon tone-green">{{ icon('calendar', 19) }}</span>
+        <div>
+          <strong>{{ delta_label }}</strong>
+          <small>{{ selected_label }}</small>
+        </div>
+      </div>
+      {% if is_today %}
+      <span class="icon-btn icon-btn-soft is-disabled" aria-hidden="true">{{ icon('chevron-right', 18) }}</span>
+      {% else %}
+      <a class="icon-btn icon-btn-soft" href="{{ url_for('attendance.index', date=next_iso) }}" aria-label="Next day">{{ icon('chevron-right', 18) }}</a>
+      {% endif %}
+    </div>
+    <form class="date-form" method="get" action="{{ url_for('attendance.index') }}">
+      {% if status_filter != 'all' %}<input type="hidden" name="status" value="{{ status_filter }}">{% endif %}
+      <label for="attendance-date">Jump to date</label>
+      <input id="attendance-date" type="date" name="date" value="{{ selected_iso }}" max="{{ today_iso }}" data-auto-submit>
+    </form>
+    <div class="date-stats">
+      <span class="date-rate"><strong>{{ summary.rate|round(1) }}%</strong> attendance rate</span>
+      <span class="date-dot">·</span>
+      <span>{{ summary.in_now }} clocked in right now</span>
+      {% if not is_today %}<a class="link-arrow" href="{{ url_for('attendance.index') }}">Back to today {{ icon('arrow-right', 14) }}</a>{% endif %}
+    </div>
+  </div>
+
+  <div class="filter-pills att-pills" aria-label="Filter attendance by status">
+    <a class="filter-pill {{ 'is-active' if status_filter == 'all' else '' }}" href="{{ url_for('attendance.index', date=selected_iso) }}">All <span>{{ all_count }}</span></a>
+    {% for key in filterable %}
+    <a class="filter-pill {{ 'is-active' if status_filter == key else '' }}" href="{{ url_for('attendance.index', date=selected_iso, status=key) }}">
+      <i class="status-dot dot-{{ key }}"></i>{{ labels[key] }} <span>{{ summary.counts[key] }}</span>
+    </a>
+    {% endfor %}
+  </div>
+
+  {% if rows %}
+  <div class="card table-card">
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Department</th>
+            <th scope="col">Status</th>
+            <th scope="col">Check in</th>
+            <th scope="col">Check out</th>
+            <th scope="col">Hours</th>
+            <th scope="col">Notes</th>
+            <th scope="col" class="cell-actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>
+              <a class="person-cell" href="{{ url_for('employees.profile', employee_id=row.employee_id) }}">
+                {{ avatar(row.full_name, seed=row.employee_id, size='sm') }}
+                <span class="person-text"><strong>{{ row.full_name }}</strong><small>{{ row.emp_code }} · {{ row.designation }}</small></span>
+              </a>
+            </td>
+            <td>{{ dept_tag(row.department_name, row.department_color) }}</td>
+            <td>{{ badge(row.status) }}</td>
+            <td><span class="time-cell">{{ row.check_in|time12 }}</span></td>
+            <td><span class="time-cell">{{ row.check_out|time12 }}</span></td>
+            <td><strong class="hours-cell">{{ row.hours_label }}</strong></td>
+            <td class="muted-cell">{{ row.notes or row.derived_leave_type or '—' }}</td>
+            <td class="cell-actions">
+              <button class="btn btn-soft btn-xs" type="button" data-dialog-open="attendance-dialog" data-att-open="1"
+                      data-att-employee="{{ row.employee_id }}"
+                      data-att-status="{{ 'present' if row.status == 'not_marked' else row.status }}"
+                      data-att-check-in="{{ row.check_in or '' }}"
+                      data-att-check-out="{{ row.check_out or '' }}"
+                      data-att-notes="{{ row.notes or '' }}">{{ icon('edit', 14) }} {{ 'Mark' if row.status == 'not_marked' else 'Edit' }}</button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% else %}
+  <div class="card">
+    {{ empty_state('clock', 'No attendance records match', 'Try another status filter, or head back to the full register for this day.', url_for('attendance.index', date=selected_iso), 'Show everyone') }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block dialogs %}
+<dialog class="dialog" id="attendance-dialog" aria-labelledby="attendance-dialog-title">
+  <form method="post" action="{{ url_for('attendance.update') }}" class="dialog-form" data-att-form>
+    {{ csrf_field() }}
+    <input type="hidden" name="work_date" value="{{ selected_iso }}">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">Regularize · {{ selected_short }}</span>
+        <h2 id="attendance-dialog-title" data-att-dialog-title>Update attendance</h2>
+      </div>
+      <button class="icon-btn" type="button" data-dialog-close aria-label="Close dialog">{{ icon('x', 18) }}</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="att-employee">Employee</label>
+        <div class="select-wrap">
+          <select id="att-employee" name="employee_id" required>
+            {% for emp in employees %}
+            <option value="{{ emp.id }}">{{ emp.first_name }} {{ emp.last_name }} · {{ emp.emp_code }}</option>
+            {% endfor %}
+          </select>
+          {{ icon('chevron-down', 15) }}
+        </div>
+      </div>
+      <div class="field">
+        <label for="att-status">Status</label>
+        <div class="select-wrap">
+          <select id="att-status" name="status" required data-att-status-select>
+            <option value="present">Present (in office)</option>
+            <option value="remote">Remote</option>
+            <option value="late">Late</option>
+            <option value="half_day">Half day</option>
+            <option value="absent">Absent</option>
+            <option value="on_leave">On leave</option>
+          </select>
+          {{ icon('chevron-down', 15) }}
+        </div>
+      </div>
+      <div class="field-row" data-att-time-row>
+        <div class="field">
+          <label for="att-check-in">Check in</label>
+          <input id="att-check-in" name="check_in" type="time" data-att-check-in>
+        </div>
+        <div class="field">
+          <label for="att-check-out">Check out</label>
+          <input id="att-check-out" name="check_out" type="time" data-att-check-out>
+        </div>
+      </div>
+      <p class="field-hint" data-att-time-hint>Use 24-hour times. Leave check-out blank if the person is still working.</p>
+      <div class="field">
+        <label for="att-notes">Notes <span class="label-optional">optional</span></label>
+        <input id="att-notes" name="notes" type="text" maxlength="200" placeholder="e.g. Approved leave, client visit, forgot to clock out…" data-att-notes-input>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-ghost" type="button" data-dialog-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">{{ icon('check', 16) }} Save attendance</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

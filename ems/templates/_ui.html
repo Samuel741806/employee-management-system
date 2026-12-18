@@ -1,0 +1,115 @@
+{% from "_icons.html" import icon %}
+
+{% macro avatar(name, tone=None, size='md', seed=None) -%}
+{%- set t = tone if tone is not none else avatar_tone(seed if seed is not none else name) -%}
+<span class="avatar avatar-{{ size }} tone-{{ t }}" aria-hidden="true">{{ initials(name) }}</span>
+{%- endmacro %}
+
+{% set _BADGE_LABELS = {
+  'active': 'Active', 'probation': 'Probation', 'inactive': 'Inactive',
+  'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Declined', 'cancelled': 'Cancelled',
+  'present': 'Present', 'remote': 'Remote', 'late': 'Late', 'on_leave': 'On leave',
+  'absent': 'Absent', 'half_day': 'Half day', 'not_marked': 'Not marked',
+  'processed': 'Processed', 'paid': 'Paid', 'weekend': 'Weekend', 'future': 'Upcoming', 'none': 'No record'
+} %}
+{% set _BADGE_TONES = {
+  'active': 'green', 'probation': 'amber', 'inactive': 'neutral',
+  'pending': 'amber', 'approved': 'green', 'rejected': 'coral', 'cancelled': 'neutral',
+  'present': 'green', 'remote': 'blue', 'late': 'amber', 'on_leave': 'violet',
+  'absent': 'coral', 'half_day': 'teal', 'not_marked': 'neutral',
+  'processed': 'blue', 'paid': 'green'
+} %}
+
+{% macro badge(status, label=None, dot=True, cls='') -%}
+<span class="badge badge-{{ _BADGE_TONES.get(status, 'neutral') }} {{ cls }}">{% if dot %}<span class="badge-dot"></span>{% endif %}{{ label or _BADGE_LABELS.get(status, status|replace('_', ' ')|title) }}</span>
+{%- endmacro %}
+
+{% macro dept_tag(name, color, link=None) -%}
+{% if link %}<a class="dept-tag" href="{{ link }}">{% else %}<span class="dept-tag">{% endif %}<span class="dept-dot" style="background: {{ color or '#8A8F98' }}"></span>{{ name or 'No department' }}{% if link %}</a>{% else %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro leave_type_chip(name, color, paid=1) -%}
+<span class="type-chip" style="--chip-color: {{ color }}"><span class="type-chip-dot"></span>{{ name }}{% if not paid %}<span class="type-chip-note">unpaid</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, title, text, action_url=None, action_label=None) -%}
+<div class="empty-state">
+  <div class="empty-icon">{{ icon(icon_name, 26) }}</div>
+  <h3>{{ title }}</h3>
+  <p>{{ text }}</p>
+  {% if action_url %}<a class="btn btn-primary btn-sm" href="{{ action_url }}">{{ action_label }}</a>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro csrf_field() -%}
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro clock_card(today_row, today_label, next_url, variant='card') -%}
+{% set status = today_row.status if today_row else 'not_marked' %}
+{% set can_clock_in = status in ['not_marked', 'absent'] %}
+{% set is_in = today_row and today_row.check_in and not today_row.check_out and status in ['present', 'remote', 'late', 'half_day'] %}
+<div class="clock-card {{ 'clock-card-live' if is_in else '' }}" data-clock-widget data-clock-in="{{ today_row.check_in if today_row and today_row.check_in else '' }}" data-clock-out="{{ today_row.check_out if today_row and today_row.check_out else '' }}">
+  <div class="clock-top">
+    <div>
+      <span class="eyebrow eyebrow-light">Today · {{ today_label }}</span>
+      <div class="live-clock" data-live-clock>{{ today_label }}</div>
+    </div>
+    <span class="clock-status-pill status-{{ status }}">
+      <span class="badge-dot"></span>
+      {% if status == 'not_marked' %}Not clocked in yet{% elif status == 'on_leave' %}{{ today_row.leave_label or 'On leave' }}{% elif status == 'present' %}In office · Present{% elif status == 'remote' %}Working remotely{% elif status == 'late' %}In office · Late{% elif status == 'half_day' %}Half day{% elif status == 'absent' %}Marked absent{% endif %}
+    </span>
+  </div>
+
+  {% if today_row and today_row.check_in %}
+  <div class="clock-times">
+    <div class="clock-time-block">
+      <span class="clock-time-label">Clock in</span>
+      <strong>{{ today_row.check_in|time12 }}</strong>
+      <span>{{ 'Remote' if status == 'remote' else ('In office' if status in ['present', 'late', 'half_day'] else '') }}</span>
+    </div>
+    <div class="clock-time-arrow">{{ icon('arrow-right', 18) }}</div>
+    <div class="clock-time-block">
+      <span class="clock-time-label">Clock out</span>
+      <strong>{{ today_row.check_out|time12 if today_row.check_out else '—' }}</strong>
+      <span>{% if today_row.check_out %}{{ today_row.hours_label }} logged{% else %}Still on the clock{% endif %}</span>
+    </div>
+    {% if is_in %}
+    <div class="clock-running">
+      <span class="clock-time-label">Time so far</span>
+      <strong data-live-duration>—</strong>
+    </div>
+    {% endif %}
+  </div>
+  {% elif status == 'on_leave' %}
+  <p class="clock-message">You're on approved leave today. Enjoy the time away — clock-in will be back when you return.</p>
+  {% elif status == 'absent' %}
+  <p class="clock-message">Today is currently marked absent. If that's not right, clock in or ask HR to regularize it.</p>
+  {% else %}
+  <p class="clock-message">You haven't clocked in yet. Choose how you're working today, then start your day.</p>
+  {% endif %}
+
+  <div class="clock-actions">
+    {% if can_clock_in %}
+    <form method="post" action="{{ url_for('attendance.clock_in_route') }}" class="clock-form" data-clock-form>
+      {{ csrf_field() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <input type="hidden" name="mode" value="office" data-clock-mode>
+      <div class="segmented" role="group" aria-label="Work mode">
+        <button type="button" class="segmented-btn is-active" data-mode-choice="office">{{ icon('building', 15) }} In office</button>
+        <button type="button" class="segmented-btn" data-mode-choice="remote">{{ icon('laptop', 15) }} Remote</button>
+      </div>
+      <button type="submit" class="btn btn-lime btn-lg">{{ icon('clock', 18) }} Clock in</button>
+    </form>
+    {% elif is_in %}
+    <form method="post" action="{{ url_for('attendance.clock_out_route') }}">
+      {{ csrf_field() }}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button type="submit" class="btn btn-lime btn-lg">{{ icon('log-out', 18) }} Clock out</button>
+    </form>
+    {% elif status == 'present' or status == 'remote' or status == 'late' or status == 'half_day' %}
+    <span class="clock-done">{{ icon('check-circle', 18) }} Day complete — {{ today_row.hours_label }} logged</span>
+    {% endif %}
+  </div>
+</div>
+{%- endmacro %}

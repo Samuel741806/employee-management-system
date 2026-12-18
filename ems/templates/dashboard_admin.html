@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, leave_type_chip, csrf_field %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page dashboard-page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Overview · {{ today_short }}</span>
+      <h1 class="display">Good {{ greeting|replace('Good ', '') }}, <em>{{ current_user.first_name }}</em>.</h1>
+      <p>Here's what's happening across {{ company_name }} today.</p>
+    </div>
+    <div class="page-actions">
+      {% if payroll_due %}
+      <a class="btn btn-ghost" href="{{ url_for('payroll.index') }}">{{ icon('wallet', 17) }} Review payroll</a>
+      {% endif %}
+      <a class="btn btn-primary" href="{{ url_for('employees.new') }}">{{ icon('plus', 17) }} Add employee</a>
+    </div>
+  </header>
+
+  <section class="stats-grid stats-4" aria-label="Workforce snapshot">
+    <article class="stat-card stat-dark">
+      <div class="stat-top">
+        <span class="stat-label">Total headcount</span>
+        <span class="stat-icon">{{ icon('users', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ active_count }}</div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-lime">{{ icon('trending-up', 14) }} {{ new_this_quarter }} joined this quarter</span>
+        <span class="stat-sub">{{ probation_count }} on probation · {{ inactive_count }} alumni</span>
+      </div>
+      <span class="stat-sparkle" aria-hidden="true">{{ icon('sparkle', 74) }}</span>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Attendance today</span>
+        <span class="stat-icon tone-green">{{ icon('clock', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ summary.rate|round(1) }}<span class="stat-unit">%</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-green">{{ icon('check-circle', 14) }} {{ summary.attended|round|int }} of {{ summary.expected }} expected</span>
+        <span class="stat-sub">{{ summary.in_now }} currently clocked in</span>
+      </div>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">On leave today</span>
+        <span class="stat-icon tone-amber">{{ icon('sun', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ summary.on_leave }}</div>
+      <div class="stat-foot">
+        {% if pending_count %}
+        <span class="stat-trend trend-amber">{{ icon('calendar', 14) }} {{ pending_count }} request{{ '' if pending_count == 1 else 's' }} awaiting review</span>
+        {% else %}
+        <span class="stat-trend trend-green">{{ icon('check-circle', 14) }} No pending requests</span>
+        {% endif %}
+        <span class="stat-sub">{{ away_today|length }} away from work today</span>
+      </div>
+    </article>
+
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Monthly payroll</span>
+        <span class="stat-icon tone-blue">{{ icon('wallet', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ monthly_payroll|compact_inr }}</div>
+      <div class="stat-foot">
+        {% if payroll_due %}
+        <span class="stat-trend trend-blue">{{ icon('info', 14) }} {{ month_label }} not processed yet</span>
+        {% else %}
+        <span class="stat-trend trend-green">{{ icon('check-circle', 14) }} {{ month_label }} payroll done</span>
+        {% endif %}
+        <span class="stat-sub">{{ annual_payroll|compact_inr }} annual run-rate</span>
+      </div>
+    </article>
+  </section>
+
+  <section class="dash-grid-2-1">
+    <article class="card attendance-card">
+      <div class="card-head">
+        <div>
+          <h2>Attendance pulse</h2>
+          <p>Office and remote attendance across the last 7 working days.</p>
+        </div>
+        <span class="soft-pill soft-pill-green"><span class="pulse-dot"></span>Today {{ summary.rate|round(1) }}%</span>
+      </div>
+      <div class="chart" role="img" aria-label="Attendance rate for the last 7 working days">
+        <div class="chart-plot">
+          <div class="chart-gridlines" aria-hidden="true">
+            <span class="chart-line" style="--at: 100%"><em>100%</em></span>
+            <span class="chart-line" style="--at: 75%"><em>75%</em></span>
+            <span class="chart-line" style="--at: 50%"><em>50%</em></span>
+            <span class="chart-line" style="--at: 25%"><em>25%</em></span>
+          </div>
+          <div class="chart-target" style="--at: 90%" aria-hidden="true"><span>Target 90%</span></div>
+          <div class="chart-bars">
+            {% for point in trend %}
+            <div class="chart-col {{ 'is-today' if point.is_today else '' }}" title="{{ point.tooltip }}">
+              <div class="chart-stack" style="--h: {{ point.height }}%">
+                <span class="chart-value">{{ point.rate|round|int }}%</span>
+                <div class="chart-bar"></div>
+              </div>
+              <div class="chart-x">
+                <strong>{{ 'Today' if point.is_today else point.weekday }}</strong>
+                <small>{{ point.day }}</small>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="chart-legend">
+        <div class="legend-items">
+          <span><i class="legend-dot" style="background: var(--forest-700)"></i>In office <strong>{{ summary.office }}</strong></span>
+          <span><i class="legend-dot" style="background: var(--blue)"></i>Remote <strong>{{ summary.counts.remote }}</strong></span>
+          <span><i class="legend-dot" style="background: var(--amber)"></i>On leave <strong>{{ summary.on_leave }}</strong></span>
+          <span><i class="legend-dot" style="background: var(--coral)"></i>Absent <strong>{{ summary.absent }}</strong></span>
+        </div>
+        <span class="legend-note">Rate = attended ÷ expected</span>
+      </div>
+    </article>
+
+    <article class="card glance-card">
+      <div class="card-head">
+        <div>
+          <h2>Today at a glance</h2>
+          <p>{{ summary.total }} people on the roster</p>
+        </div>
+        <a class="icon-link" href="{{ url_for('attendance.index') }}" aria-label="Open attendance register">{{ icon('arrow-up-right', 18) }}</a>
+      </div>
+      <div class="donut-wrap">
+        <div class="donut" style="background: {{ summary.donut_gradient }}">
+          <div class="donut-hole">
+            <strong>{{ summary.total }}</strong>
+            <span>people</span>
+          </div>
+        </div>
+        <div class="donut-legend">
+          {% for seg in summary.segments %}
+          <div class="donut-row">
+            <span class="donut-name"><i style="background: {{ seg.color }}"></i>{{ seg.label }}</span>
+            <span class="donut-val"><strong>{{ seg.value }}</strong><small>{{ (seg.value / summary.total * 100)|round(1) if summary.total else 0 }}%</small></span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="glance-away">
+        <span class="mini-label">Away today</span>
+        {% if away_today %}
+        <div class="away-list">
+          {% for person in away_today[:3] %}
+          <a class="away-person" href="{{ url_for('employees.profile', employee_id=person.employee_id) }}">
+            {{ avatar(person.full_name, seed=person.employee_id, size='xs') }}
+            <span><strong>{{ person.full_name.split(' ')[0] }}</strong><small>{{ person.leave_label or 'On leave' }}</small></span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted-small">Everyone's in today.</p>
+        {% endif %}
+      </div>
+    </article>
+  </section>
+
+  <section class="dash-grid-2-1">
+    <article class="card pending-card">
+      <div class="card-head">
+        <div>
+          <h2>Leave requests</h2>
+          <p>{{ pending_count }} waiting for your review</p>
+        </div>
+        <a class="link-arrow" href="{{ url_for('leave.index', status='pending') }}">Open queue {{ icon('arrow-right', 15) }}</a>
+      </div>
+      {% if pending_requests %}
+      <div class="request-list">
+        {% for req in pending_requests %}
+        <div class="request-row">
+          <a class="request-person" href="{{ url_for('employees.profile', employee_id=req.employee_id) }}">
+            {{ avatar(req.full_name, seed=req.employee_id, size='md') }}
+            <span class="request-who">
+              <strong>{{ req.full_name }}</strong>
+              <small>{{ req.designation }} · {{ req.date_range_label }}</small>
+            </span>
+          </a>
+          <div class="request-meta">
+            {{ leave_type_chip(req.leave_type_name, req.leave_type_color, req.leave_paid) }}
+            <span class="request-days">{{ req.days_label }}</span>
+          </div>
+          <p class="request-reason">{{ req.reason }}</p>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('leave.index', status='pending') }}">Review</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mini-empty">
+        <span class="mini-empty-icon tone-green">{{ icon('check-circle', 24) }}</span>
+        <div><strong>Inbox zero</strong><p>No leave requests are waiting for review right now.</p></div>
+      </div>
+      {% endif %}
+    </article>
+
+    <article class="card celebrations-card">
+      <div class="card-head">
+        <div>
+          <h2>Celebrations ahead</h2>
+          <p>Birthdays &amp; work anniversaries</p>
+        </div>
+        <span class="stat-icon tone-coral">{{ icon('gift', 18) }}</span>
+      </div>
+      {% if celebrations %}
+      <div class="celebration-list">
+        {% for c in celebrations %}
+        <a class="celebration-row" href="{{ url_for('employees.profile', employee_id=c.employee_id) }}">
+          {{ avatar(c.name, seed=c.employee_id, size='md') }}
+          <span class="celebration-text">
+            <strong>{{ c.name }}</strong>
+            <small>{{ c.note }} · {{ c.designation }}</small>
+          </span>
+          <span class="celebration-when {{ 'is-soon' if c.delta <= 1 else '' }}">
+            {{ icon('cake' if c.type == 'birthday' else 'star', 14) }}{{ c.when }}
+          </span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mini-empty">
+        <span class="mini-empty-icon tone-coral">{{ icon('cake', 24) }}</span>
+        <div><strong>No celebrations in the next 30 days</strong><p>Birthdays and anniversaries will appear here.</p></div>
+      </div>
+      {% endif %}
+    </article>
+  </section>
+
+  <section class="dash-three">
+    <article class="card dept-card">
+      <div class="card-head">
+        <div>
+          <h2>Headcount by team</h2>
+          <p>{{ departments|length }} departments</p>
+        </div>
+        <a class="icon-link" href="{{ url_for('departments.index') }}" aria-label="Manage departments">{{ icon('arrow-up-right', 18) }}</a>
+      </div>
+      <div class="dept-bars">
+        {% for dept in departments %}
+        <a class="dept-bar-row" href="{{ url_for('employees.index', department=dept.id) }}">
+          <div class="dept-bar-head">
+            <span class="dept-bar-name"><i style="background: {{ dept.color }}"></i>{{ dept.name }}</span>
+            <strong>{{ dept.headcount }}</strong>
+          </div>
+          <div class="dept-bar-track"><span style="width: {{ dept.width }}%; background: {{ dept.color }}"></span></div>
+        </a>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="card notice-card">
+      <div class="card-head">
+        <div>
+          <h2>Notice board</h2>
+          <p>Latest from the People team</p>
+        </div>
+        <button class="btn btn-soft btn-xs" type="button" data-dialog-open="announcement-dialog">{{ icon('plus', 14) }} Post</button>
+      </div>
+      {% if announcements %}
+      <div class="notice-list">
+        {% for note in announcements %}
+        <div class="notice-item">
+          <div class="notice-meta">
+            <span class="notice-cat">{{ note.category }}</span>
+            <span>{{ note.author_first }} · {{ note.when }}</span>
+            {% if note.pinned %}<span class="pin-flag">{{ icon('pin', 12) }} Pinned</span>{% endif %}
+            <form method="post" action="{{ url_for('dashboard.announcements_delete', announcement_id=note.id) }}" class="notice-delete" data-confirm="Remove this notice from the board?">
+              {{ csrf_field() }}
+              <button type="submit" aria-label="Remove notice {{ note.title }}">{{ icon('x', 14) }}</button>
+            </form>
+          </div>
+          <h3>{{ note.title }}</h3>
+          <p>{{ note.body }}</p>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="mini-empty">
+        <span class="mini-empty-icon tone-amber">{{ icon('pin', 24) }}</span>
+        <div><strong>Notice board is empty</strong><p>Post an update for the company.</p></div>
+      </div>
+      {% endif %}
+    </article>
+
+    <article class="card activity-card">
+      <div class="card-head">
+        <div>
+          <h2>Recent activity</h2>
+          <p>What's moving across the workspace</p>
+        </div>
+      </div>
+      {% if activities %}
+      <div class="activity-list">
+        {% for a in activities %}
+        {% set tone = {'leave': 'amber', 'payroll': 'green', 'employee': 'blue', 'attendance': 'teal', 'announcement': 'coral', 'department': 'violet'}.get(a.kind, 'neutral') %}
+        {% set ic = {'leave': 'calendar', 'payroll': 'wallet', 'employee': 'user', 'attendance': 'clock', 'announcement': 'pin', 'department': 'building'}.get(a.kind, 'info') %}
+        <div class="activity-item">
+          <span class="activity-icon tone-{{ tone }}">{{ icon(ic, 16) }}</span>
+          <div class="activity-text">
+            <p>{{ a.text }}</p>
+            <small>{{ a.created_at|time_ago }}</small>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </article>
+  </section>
+</div>
+{% endblock %}
+
+{% block dialogs %}
+<dialog class="dialog" id="announcement-dialog" aria-labelledby="announcement-dialog-title">
+  <form method="post" action="{{ url_for('dashboard.announcements_create') }}" class="dialog-form">
+    {{ csrf_field() }}
+    <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">Notice board</span>
+        <h2 id="announcement-dialog-title">Post a company notice</h2>
+      </div>
+      <button class="icon-btn" type="button" data-dialog-close aria-label="Close dialog">{{ icon('x', 18) }}</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="notice-title">Title</label>
+        <input id="notice-title" name="title" type="text" maxlength="120" placeholder="e.g. Office closed on Friday" required>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="notice-category">Category</label>
+          <select id="notice-category" name="category">
+            {% for cat in ['Update', 'Event', 'Policy', 'Celebration', 'Reminder'] %}
+            <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <label class="check-field">
+          <input type="checkbox" name="pinned" value="1">
+          <span><strong>Pin to top</strong><small>Keep this notice above others</small></span>
+        </label>
+      </div>
+      <div class="field">
+        <label for="notice-body">Message</label>
+        <textarea id="notice-body" name="body" rows="5" maxlength="1000" placeholder="Share the details your team needs to know…" required></textarea>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-ghost" type="button" data-dialog-close>Cancel</button>
+      <button class="btn btn-primary" type="submit">{{ icon('pin', 16) }} Post notice</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, leave_type_chip, empty_state, csrf_field %}
+{% block title %}My leave{% endblock %}
+
+{% block content %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">My workspace · Time off</span>
+      <h1 class="display">My leave</h1>
+      <p>Check your balances, plan time away and follow every request from submitted to approved — all in one spot.</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-primary" type="button" data-dialog-open="leave-dialog">{{ icon('plus', 17) }} Request leave</button>
+    </div>
+  </header>
+
+  <section class="stats-grid stats-4" aria-label="My leave summary">
+    <article class="stat-card stat-dark">
+      <div class="stat-top">
+        <span class="stat-label">Available paid leave</span>
+        <span class="stat-icon">{{ icon('calendar', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ totals.remaining|round|int }}<span class="stat-unit">days</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-lime">{{ icon('sparkle', 14) }} {{ totals.used|round|int }} used of {{ totals.allocated|round|int }} allocated</span>
+        <span class="stat-sub">For {{ year }} · resets in January</span>
+      </div>
+      <span class="stat-sparkle" aria-hidden="true">{{ icon('sparkle', 74) }}</span>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Pending requests</span><span class="stat-icon tone-amber">{{ icon('clock', 18) }}</span></div>
+      <div class="stat-value">{{ counts.pending }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ 'Waiting for HR review' if counts.pending else 'Nothing waiting right now' }}</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Approved this year</span><span class="stat-icon tone-green">{{ icon('check-circle', 18) }}</span></div>
+      <div class="stat-value">{{ counts.approved }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ totals.used|round|int }} paid day{{ '' if totals.used|round|int == 1 else 's' }} used so far</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Declined / cancelled</span><span class="stat-icon tone-coral">{{ icon('x-circle', 19) }}</span></div>
+      <div class="stat-value">{{ counts.rejected + counts.cancelled }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ counts.rejected }} declined · {{ counts.cancelled }} cancelled</span></div>
+    </article>
+  </section>
+
+  <section class="balance-grid" aria-label="Leave balances">
+    {% for b in balances %}
+    <article class="card balance-card" style="--bal-color: {{ b.color }}">
+      <div class="balance-card-head">
+        <span class="balance-card-icon"><i style="background: {{ b.color }}"></i></span>
+        <div>
+          <h2>{{ b.name }}</h2>
+          <span class="balance-code">{{ b.code }}{% if not b.paid %} · unpaid{% endif %}</span>
+        </div>
+      </div>
+      <div class="balance-card-value">
+        {% if b.allocated %}
+        <strong>{{ b.remaining|round|int }}</strong><span>of {{ b.allocated|round|int }} days left</span>
+        {% else %}
+        <strong>Unpaid</strong><span>no fixed limit</span>
+        {% endif %}
+      </div>
+      <div class="balance-track balance-track-lg">
+        <span style="width: {{ b.percent_used if b.allocated else 0 }}%; background: {{ b.color }}"></span>
+      </div>
+      <p class="balance-card-note">
+        {% if b.allocated %}{{ b.used|round|int }} day{{ '' if b.used|round|int == 1 else 's' }} used · {{ b.percent_used|round|int }}% of entitlement{% else %}Approved unpaid days are prorated from monthly pay.{% endif %}
+      </p>
+    </article>
+    {% endfor %}
+  </section>
+
+  <div class="leave-layout">
+    <section class="card leave-list-card">
+      <div class="card-head card-head-pad">
+        <div>
+          <h2>My requests</h2>
+          <p>{{ counts.all }} request{{ '' if counts.all == 1 else 's' }} in {{ year }} and beyond</p>
+        </div>
+        <button class="btn btn-soft btn-sm" type="button" data-dialog-open="leave-dialog">{{ icon('plus', 15) }} New request</button>
+      </div>
+      <div class="tab-row">
+        {% for key in ['all', 'pending', 'approved', 'rejected', 'cancelled'] %}
+        <a class="tab-pill {{ 'is-active' if status_filter == key else '' }}" href="{{ url_for('leave.index', status=key) }}">
+          {{ 'All' if key == 'all' else ('Declined' if key == 'rejected' else key|title) }} <span>{{ counts[key] }}</span>
+        </a>
+        {% endfor %}
+      </div>
+
+      {% if requests %}
+      <div class="my-leave-rows">
+        {% for req in requests %}
+        <div class="my-leave-row {{ 'is-pending' if req.status == 'pending' else '' }}">
+          <div class="my-leave-top">
+            {{ leave_type_chip(req.leave_type_name, req.leave_type_color, req.leave_paid) }}
+            <span class="leave-row-days">{{ req.days_label }}</span>
+            <span class="my-leave-spacer"></span>
+            {{ badge(req.status) }}
+          </div>
+          <div class="my-leave-mid">
+            <strong>{{ req.date_range_label }}</strong>
+            <small>Requested {{ req.created_ago }}</small>
+          </div>
+          <p class="my-leave-reason">{{ req.reason }}</p>
+          {% if req.review_note or req.reviewer_name %}
+          <div class="my-leave-review">
+            {{ icon('info', 14) }}
+            <span>
+              {% if req.reviewer_name %}{{ req.reviewer_name.split(' ')[0] }} · {{ req.reviewed_at|datefmt('medium') }}{% endif %}
+              {% if req.review_note %} — “{{ req.review_note }}”{% endif %}
+            </span>
+          </div>
+          {% endif %}
+          {% if req.can_cancel %}
+          <form method="post" action="{{ url_for('leave.cancel', request_id=req.id) }}" class="my-leave-cancel" data-confirm="Cancel this leave request?">
+            {{ csrf_field() }}
+            <input type="hidden" name="next" value="{{ url_for('leave.index', status=status_filter) }}">
+            <button class="btn btn-ghost btn-xs" type="submit">{{ icon('x', 14) }} Cancel request</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ empty_state('sun', 'No leave requests here yet', 'Need a break? Send a request with your preferred dates and we will route it to HR for review.', none, none) }}
+      <div class="empty-cta"><button class="btn btn-primary btn-sm" type="button" data-dialog-open="leave-dialog">{{ icon('plus', 15) }} Request leave</button></div>
+      {% endif %}
+    </section>
+
+    <aside class="stack">
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Who's away</h2><p>Approved team leave, today onwards</p></div>
+          <span class="stat-icon tone-violet">{{ icon('sun', 18) }}</span>
+        </div>
+        {% if upcoming %}
+        <div class="away-upcoming">
+          {% for leave in upcoming %}
+          <div class="upcoming-row">
+            {{ avatar(leave.full_name, seed=leave.employee_id, size='sm') }}
+            <div class="upcoming-text">
+              <strong>{{ leave.full_name }}</strong>
+              <small>{{ leave.date_range_label }} · {{ leave.days_label }}</small>
+            </div>
+            <div class="upcoming-side">
+              {{ leave_type_chip(leave.leave_type_name, leave.leave_type_color, leave.leave_paid) }}
+              <small>{{ leave.when_label }}</small>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="muted">Nobody else has approved leave coming up.</p>
+        {% endif %}
+      </section>
+
+      <section class="card policy-card">
+        <div class="card-head">
+          <div><h2>How leave works here</h2><p>A quick refresher</p></div>
+          <span class="stat-icon tone-green">{{ icon('info', 18) }}</span>
+        </div>
+        <ul class="tips-list">
+          <li>{{ icon('calendar', 16) }} <span>Requests count working days (Mon–Fri). Weekends are never deducted.</span></li>
+          <li>{{ icon('clock', 16) }} <span>Send requests at least a day ahead where you can — same-day requests need HR approval.</span></li>
+          <li>{{ icon('shield', 16) }} <span>Approved leave automatically updates your attendance calendar.</span></li>
+          <li>{{ icon('wallet', 16) }} <span>Unpaid leave days are prorated from that month's gross pay.</span></li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block dialogs %}
+<dialog class="dialog" id="leave-dialog" aria-labelledby="leave-dialog-title">
+  <form method="post" action="{{ url_for('leave.request_leave') }}" class="dialog-form" data-leave-form>
+    {{ csrf_field() }}
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">Time off</span>
+        <h2 id="leave-dialog-title">Request leave</h2>
+      </div>
+      <button class="icon-btn" type="button" data-dialog-close aria-label="Close dialog">{{ icon('x', 18) }}</button>
+    </div>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="leave-type">Leave type</label>
+        <div class="select-wrap">
+          <select id="leave-type" name="leave_type_id" required data-leave-type>
+            {% for lt in leave_types %}
+            {% set bal = balances|selectattr('leave_type_id', 'equalto', lt.id)|first %}
+            <option value="{{ lt.id }}"
+                    data-paid="{{ lt.paid }}"
+                    data-remaining="{{ bal.remaining|round(1) if bal else 0 }}"
+                    data-allocated="{{ bal.allocated|round(1) if bal else 0 }}">
+              {{ lt.name }} — {% if lt.paid %}{{ bal.remaining|round|int }} of {{ bal.allocated|round|int }} days left{% else %}unpaid{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+          {{ icon('chevron-down', 15) }}
+        </div>
+        <small class="field-hint" data-leave-balance-hint>Choose the type of leave you'd like to take.</small>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="start-date">First day</label>
+          <input id="start-date" name="start_date" type="date" min="{{ min_date }}" value="{{ min_date }}" required data-leave-start>
+        </div>
+        <div class="field">
+          <label for="end-date">Last day</label>
+          <input id="end-date" name="end_date" type="date" min="{{ min_date }}" value="{{ min_date }}" required data-leave-end>
+        </div>
+      </div>
+      <div class="leave-estimate" data-leave-estimate>
+        <span>{{ icon('calendar', 16) }}</span>
+        <p>Pick your dates to see how many working days this request uses.</p>
+      </div>
+      <p class="field-hint field-hint-warn" data-leave-warning hidden></p>
+      <div class="field">
+        <label for="leave-reason">Reason <span class="req">*</span></label>
+        <textarea id="leave-reason" name="reason" rows="3" maxlength="300" placeholder="A short note for HR — e.g. family wedding in Kochi, travel on Friday." required></textarea>
+        <small class="field-hint">Keep it brief; your manager and HR can see this.</small>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn-ghost" type="button" data-dialog-close>Cancel</button>
+      <button class="btn btn-primary" type="submit" data-leave-submit>{{ icon('check', 16) }} Send request</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

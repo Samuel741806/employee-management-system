@@ -1,0 +1,203 @@
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, csrf_field %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#12362A">
+  <title>{% block title %}PeopleDesk{% endblock %} · PeopleDesk</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/manrope-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/payroll.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip-link" href="#main">Skip to content</a>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-stack" data-toast-stack aria-live="polite" aria-atomic="false">
+    {% for category, message in messages %}
+    {% set cat = category if category in ['success', 'error', 'warning', 'info'] else 'info' %}
+    <div class="toast toast-{{ cat }}" data-toast role="status">
+      <span class="toast-icon">
+        {% if cat == 'success' %}{{ icon('check-circle', 19) }}{% elif cat == 'error' %}{{ icon('alert-circle', 19) }}{% elif cat == 'warning' %}{{ icon('alert-circle', 19) }}{% else %}{{ icon('info', 19) }}{% endif %}
+      </span>
+      <p>{{ message }}</p>
+      <button class="toast-close" type="button" data-toast-close aria-label="Dismiss notification">{{ icon('x', 16) }}</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+{% if current_user %}
+{% set ns = namespace(label='Workspace') %}
+{% for section in nav_sections %}{% for item in section['items'] %}{% if active_nav == item.key %}{% set ns.label = item.label %}{% endif %}{% endfor %}{% endfor %}
+<div class="app-shell">
+  <div class="sidebar-scrim" data-sidebar-close></div>
+  <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+    <div class="sidebar-head">
+      <a class="brand" href="{{ url_for('dashboard.index') }}">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2c.8 5.6 4.4 9.2 10 10-5.6.8-9.2 4.4-10 10-.8-5.6-4.4-9.2-10-10 5.6-.8 9.2-4.4 10-10Z" fill="currentColor"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>PeopleDesk</strong>
+          <small>{{ company_name }} · Workspace</small>
+        </span>
+      </a>
+      <button class="icon-btn sidebar-close" type="button" data-sidebar-close aria-label="Close navigation">{{ icon('x', 20) }}</button>
+    </div>
+
+    <nav class="nav" aria-label="Main menu">
+      {% for section in nav_sections %}
+      <div class="nav-section">
+        <span class="nav-label">{{ section.label }}</span>
+        {% for item in section['items'] %}
+        <a class="nav-link {% if active_nav == item.key %}is-active{% endif %}" href="{{ item.url }}" {% if active_nav == item.key %}aria-current="page"{% endif %}>
+          {{ icon(item.icon, 19) }}
+          <span>{{ item.label }}</span>
+          {% if item.key == 'leave' and is_admin and notifications %}
+            {% for n in notifications %}{% if n.url.startswith('/leave') %}<span class="nav-count">{{ n.title.split(' ')[0] }}</span>{% endif %}{% endfor %}
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="workspace-card">
+        <span class="workspace-mark" aria-hidden="true">AL</span>
+        <span class="workspace-text">
+          <strong>{{ company_name }}</strong>
+          <small>Demo workspace</small>
+        </span>
+        <span class="workspace-live" title="Demo data active" aria-hidden="true"></span>
+      </div>
+      <p class="sidebar-note">PeopleDesk v1.0 <span>·</span> Calm people ops.</p>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn mobile-menu-btn" type="button" data-sidebar-open aria-label="Open navigation" aria-controls="sidebar">{{ icon('menu', 22) }}</button>
+        <div class="crumb" aria-label="Breadcrumb">
+          <span>Workspace</span>
+          {{ icon('chevron-right', 13) }}
+          <strong>{{ ns.label }}</strong>
+        </div>
+      </div>
+
+      <div class="topbar-search" data-search-root data-search-url="{{ search_url }}">
+        <label class="search-box">
+          {{ icon('search', 18) }}
+          <input type="search" placeholder="Search people, teams…" aria-label="Search people and teams" autocomplete="off" data-search-input>
+          <kbd>/</kbd>
+        </label>
+        <div class="search-panel" data-search-panel hidden>
+          <div class="search-panel-body" data-search-results>
+            <div class="search-hint">
+              <span class="search-hint-icon">{{ icon('search', 18) }}</span>
+              <p>Search by name, role, employee ID, email or team.</p>
+            </div>
+          </div>
+          <div class="search-foot">
+            <span><kbd>↑</kbd><kbd>↓</kbd> browse</span>
+            <span><kbd>Esc</kbd> close</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        {% if is_admin %}
+        <a class="btn btn-primary btn-sm topbar-add" href="{{ url_for('employees.new') }}">{{ icon('plus', 16) }} Add employee</a>
+        {% endif %}
+
+        <div class="popover-root" data-popover-root>
+          <button class="icon-btn topbar-btn" type="button" aria-label="Notifications{% if unread_count %} ({{ unread_count }} unread){% endif %}" data-popover-trigger aria-haspopup="true">
+            {{ icon('bell', 20) }}
+            {% if unread_count %}<span class="notif-dot">{{ unread_count if unread_count < 10 else '9+' }}</span>{% endif %}
+          </button>
+          <div class="popover notif-popover" data-popover hidden>
+            <div class="popover-head">
+              <div>
+                <strong>Notifications</strong>
+                <span>{{ unread_count }} item{{ '' if unread_count == 1 else 's' }} need{{ 's' if unread_count == 1 else '' }} your attention</span>
+              </div>
+            </div>
+            <div class="notif-list">
+              {% for n in notifications %}
+              <a class="notif-item" href="{{ n.url }}">
+                <span class="notif-icon tone-{{ n.tone }}">{{ icon(n.icon, 17) }}</span>
+                <span class="notif-text">
+                  <strong>{{ n.title }}</strong>
+                  <small>{{ n.sub }}</small>
+                </span>
+                {{ icon('chevron-right', 15, 'notif-arrow') }}
+              </a>
+              {% else %}
+              <div class="popover-empty">
+                <span class="popover-empty-icon">{{ icon('check-circle', 22) }}</span>
+                <strong>You're all caught up</strong>
+                <p>New requests and reminders will show up here.</p>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="popover-root" data-popover-root>
+          <button class="user-chip" type="button" data-popover-trigger aria-haspopup="true" aria-label="Account menu">
+            {{ avatar(current_user.first_name ~ ' ' ~ current_user.last_name, seed=current_user.employee_id or current_user.email, size='sm') }}
+            <span class="user-chip-text">
+              <strong>{{ current_user.first_name }} {{ current_user.last_name }}</strong>
+              <small>{{ 'HR Admin' if is_admin else 'Employee' }}</small>
+            </span>
+            {{ icon('chevron-down', 15) }}
+          </button>
+          <div class="popover user-popover" data-popover hidden>
+            <div class="user-popover-head">
+              {{ avatar(current_user.first_name ~ ' ' ~ current_user.last_name, seed=current_user.employee_id or current_user.email, size='md') }}
+              <div>
+                <strong>{{ current_user.first_name }} {{ current_user.last_name }}</strong>
+                <span>{{ current_user.email }}</span>
+              </div>
+            </div>
+            <div class="popover-links">
+              {% if current_user.employee_id %}
+              <a class="popover-link" href="{{ url_for('employees.profile', employee_id=current_user.employee_id) }}">{{ icon('user', 17) }} My profile</a>
+              {% endif %}
+              <a class="popover-link" href="{{ url_for('auth.account') }}">{{ icon('settings', 17) }} Account settings</a>
+            </div>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              {{ csrf_field() }}
+              <button class="popover-link danger" type="submit">{{ icon('log-out', 17) }} Sign out</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="content" id="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<main class="public-main" id="main">
+  {% block public_content %}{% endblock %}
+</main>
+{% endif %}
+
+{% block dialogs %}{% endblock %}
+<script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

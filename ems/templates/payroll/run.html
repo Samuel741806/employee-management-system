@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import avatar, badge, dept_tag, csrf_field %}
+{% block title %}{{ run.month_label }} payroll{% endblock %}
+
+{% block content %}
+{% set total_basic = payslips|sum(attribute='basic') %}
+{% set total_hra = payslips|sum(attribute='hra') %}
+{% set total_allowances = payslips|sum(attribute='allowances') %}
+{% set total_pf = payslips|sum(attribute='pf') %}
+{% set total_tax = payslips|sum(attribute='tax') %}
+{% set total_pt = payslips|sum(attribute='professional_tax') %}
+{% set total_lop = payslips|sum(attribute='leave_deduction') %}
+{% set total_other = payslips|sum(attribute='other_deductions') %}
+<div class="page">
+  <a class="back-link" href="{{ url_for('payroll.index') }}">{{ icon('arrow-left', 16) }} Back to payroll</a>
+
+  <section class="run-hero">
+    <div class="run-hero-glow" aria-hidden="true"></div>
+    <span class="run-hero-sparkle" aria-hidden="true">{{ icon('sparkle', 140) }}</span>
+    <div class="run-hero-main">
+      <div class="run-hero-tags">
+        {{ badge(run.status) }}
+        <span class="hero-chip">Run #{{ run.id }}</span>
+      </div>
+      <span class="eyebrow eyebrow-light">Payroll cycle</span>
+      <h1>{{ run.month_label }} payroll</h1>
+      <p>Processed {{ run.processed_label }}{% if run.processed_by_name %} by {{ run.processed_by_name }}{% endif %}{% if run.paid_label %} · marked paid {{ run.paid_label }}{% endif %}.</p>
+      <div class="run-hero-actions">
+        <a class="btn btn-lime" href="{{ url_for('payroll.export', run_id=run.id) }}">{{ icon('download', 17) }} Export CSV</a>
+        {% if run.status == 'processed' %}
+        <form method="post" action="{{ url_for('payroll.mark_paid', run_id=run.id) }}" data-confirm="Mark {{ run.month_label }} payroll as paid? This records today as the payment date.">
+          {{ csrf_field() }}
+          <button class="btn btn-hero-ghost" type="submit">{{ icon('check-circle', 17) }} Mark as paid</button>
+        </form>
+        {% else %}
+        <span class="clock-done run-hero-done">{{ icon('check-circle', 18) }} Paid on {{ run.paid_label }}</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="run-hero-side">
+      <div class="run-net">
+        <span>Total net payout</span>
+        <strong>{{ run.total_net|inr }}</strong>
+        <small>across {{ run.employee_count }} employee{{ '' if run.employee_count == 1 else 's' }}</small>
+      </div>
+      <div class="run-hero-figures">
+        <div><span>Gross</span><strong>{{ run.total_gross|inr }}</strong></div>
+        <div><span>Deductions</span><strong>{{ run.total_deductions|inr }}</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="payroll-breakdown">
+    <article class="card breakdown-card">
+      <div class="card-head">
+        <div><h2>Earnings</h2><p>What the team earned this month</p></div>
+        <span class="stat-icon tone-green">{{ icon('trending-up', 18) }}</span>
+      </div>
+      <div class="breakdown-list">
+        <div><span>Basic salary</span><strong>{{ total_basic|inr }}</strong></div>
+        <div><span>House rent allowance</span><strong>{{ total_hra|inr }}</strong></div>
+        <div><span>Special allowances</span><strong>{{ total_allowances|inr }}</strong></div>
+        <div class="breakdown-total"><span>Gross earnings</span><strong>{{ run.total_gross|inr }}</strong></div>
+      </div>
+    </article>
+    <article class="card breakdown-card">
+      <div class="card-head">
+        <div><h2>Deductions</h2><p>Statutory and leave-related</p></div>
+        <span class="stat-icon tone-amber">{{ icon('shield', 18) }}</span>
+      </div>
+      <div class="breakdown-list">
+        <div><span>Provident fund (PF)</span><strong>{{ total_pf|inr }}</strong></div>
+        <div><span>TDS</span><strong>{{ total_tax|inr }}</strong></div>
+        <div><span>Professional tax</span><strong>{{ total_pt|inr }}</strong></div>
+        <div><span>Leave without pay</span><strong>{{ total_lop|inr }}</strong></div>
+        <div class="breakdown-total"><span>Total deductions</span><strong>{{ run.total_deductions|inr }}</strong></div>
+      </div>
+    </article>
+    <article class="card breakdown-card breakdown-card-dark">
+      <div class="card-head">
+        <div><h2>Net payable</h2><p>{{ run.month_label }} take-home</p></div>
+        <span class="stat-icon tone-lime">{{ icon('wallet', 18) }}</span>
+      </div>
+      <div class="breakdown-net">{{ run.total_net|inr }}</div>
+      <p class="breakdown-note">{{ run.total_gross|inr }} gross minus {{ run.total_deductions|inr }} in deductions.</p>
+      <div class="breakdown-meta">
+        <span>{{ icon('users', 15) }} {{ run.employee_count }} employees</span>
+        <span>{{ icon('file-text', 15) }} {{ payslips|length }} payslips</span>
+      </div>
+    </article>
+  </section>
+
+  <section class="card table-card">
+    <div class="card-head card-head-pad">
+      <div>
+        <h2>Payslips</h2>
+        <p>{{ payslips|length }} payslip{{ '' if payslips|length == 1 else 's' }} generated for {{ run.month_label }}</p>
+      </div>
+      <a class="btn btn-soft btn-sm" href="{{ url_for('payroll.export', run_id=run.id) }}">{{ icon('download', 15) }} Export all</a>
+    </div>
+    {% if payslips %}
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Employee</th>
+            <th scope="col">Department</th>
+            <th scope="col" class="num-col">Basic</th>
+            <th scope="col" class="num-col">Gross</th>
+            <th scope="col" class="num-col">Deductions</th>
+            <th scope="col" class="num-col">Net pay</th>
+            <th scope="col">LOP days</th>
+            <th scope="col" class="cell-actions"><span class="sr-only">Payslip</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for slip in payslips %}
+          <tr>
+            <td>
+              <a class="person-cell" href="{{ url_for('employees.profile', employee_id=slip.employee_id) }}">
+                {{ avatar(slip.full_name, seed=slip.employee_id, size='sm') }}
+                <span class="person-text"><strong>{{ slip.full_name }}</strong><small>{{ slip.emp_code }} · {{ slip.designation }}</small></span>
+              </a>
+            </td>
+            <td>{{ dept_tag(slip.department_name, slip.department_color) }}</td>
+            <td class="num-col"><span class="money-cell">{{ slip.basic|inr }}</span></td>
+            <td class="num-col"><span class="money-cell">{{ slip.gross|inr }}</span></td>
+            <td class="num-col"><span class="money-cell muted-cell">−{{ (slip.pf + slip.tax + slip.professional_tax + slip.leave_deduction + slip.other_deductions)|inr }}</span></td>
+            <td class="num-col"><strong class="money-cell">{{ slip.net_pay|inr }}</strong></td>
+            <td>
+              {% if slip.unpaid_leave_days %}
+              <span class="lop-chip">{{ slip.unpaid_leave_days|round(1) }} day{{ '' if slip.unpaid_leave_days|round(1) == 1 else 's' }}</span>
+              {% else %}<span class="muted-small">—</span>{% endif %}
+            </td>
+            <td class="cell-actions">
+              <a class="btn btn-soft btn-xs" href="{{ url_for('payroll.payslip', payslip_id=slip.id) }}">{{ icon('file-text', 14) }} View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

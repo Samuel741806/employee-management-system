@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import badge, empty_state %}
+{% block title %}My payslips{% endblock %}
+
+{% block content %}
+{% set ytd_net = payslips|sum(attribute='net_pay') %}
+{% set ytd_gross = payslips|sum(attribute='gross') %}
+{% set ytd_tax = payslips|sum(attribute='tax') + payslips|sum(attribute='pf') %}
+<div class="page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">My workspace · Compensation</span>
+      <h1 class="display">Payslips</h1>
+      <p>Every payslip generated for you, in one tidy place. Open any month to see the full breakdown or print a copy.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="{{ url_for('leave.index') }}">{{ icon('calendar', 17) }} Leave balances</a>
+    </div>
+  </header>
+
+  {% if latest %}
+  <section class="payslip-hero">
+    <div class="payslip-hero-glow" aria-hidden="true"></div>
+    <span class="payslip-hero-sparkle" aria-hidden="true">{{ icon('sparkle', 150) }}</span>
+    <div class="payslip-hero-main">
+      <span class="eyebrow eyebrow-light">Latest payslip · {{ latest.month_label }}</span>
+      <h2>{{ latest.net_pay|inr }}</h2>
+      <p>Take-home pay for {{ latest.month_label }}, {{ 'marked as paid' if latest.status == 'paid' else 'processed and awaiting payout' }}.</p>
+      <div class="payslip-hero-actions">
+        <a class="btn btn-lime" href="{{ url_for('payroll.payslip', payslip_id=latest.id) }}">{{ icon('file-text', 17) }} View payslip</a>
+        <a class="btn btn-hero-ghost" href="{{ url_for('payroll.payslip', payslip_id=latest.id) }}?print=1" data-print-link>{{ icon('printer', 17) }} Print</a>
+      </div>
+    </div>
+    <div class="payslip-hero-bars" aria-hidden="true">
+      <div class="payslip-hero-row">
+        <span>Gross</span>
+        <div class="payslip-hero-track"><i style="width: 100%"></i></div>
+        <strong>{{ latest.gross|inr }}</strong>
+      </div>
+      <div class="payslip-hero-row is-deduction">
+        <span>Deductions</span>
+        <div class="payslip-hero-track"><i style="width: {{ (latest.deductions / latest.gross * 100)|round(1) if latest.gross else 0 }}%"></i></div>
+        <strong>−{{ latest.total_deductions|inr }}</strong>
+      </div>
+      <div class="payslip-hero-row is-net">
+        <span>Net pay</span>
+        <div class="payslip-hero-track"><i style="width: {{ (latest.net_pay / latest.gross * 100)|round(1) if latest.gross else 0 }}%"></i></div>
+        <strong>{{ latest.net_pay|inr }}</strong>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats-grid stats-4" aria-label="Payslip summary">
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Payslips received</span><span class="stat-icon tone-blue">{{ icon('file-text', 18) }}</span></div>
+      <div class="stat-value">{{ payslips|length }}</div>
+      <div class="stat-foot"><span class="stat-sub">Since you joined the workspace</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Total gross</span><span class="stat-icon tone-green">{{ icon('trending-up', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ ytd_gross|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">Across all payslips on record</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Total deductions</span><span class="stat-icon tone-amber">{{ icon('shield', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ (ytd_gross - ytd_net)|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">PF, TDS, professional tax &amp; LOP</span></div>
+    </article>
+    <article class="stat-card stat-compact">
+      <div class="stat-top"><span class="stat-label">Total take-home</span><span class="stat-icon tone-violet">{{ icon('wallet', 18) }}</span></div>
+      <div class="stat-value stat-value-money">{{ ytd_net|inr }}</div>
+      <div class="stat-foot"><span class="stat-sub">{{ ytd_tax|inr }} in PF &amp; TDS alone</span></div>
+    </article>
+  </section>
+
+  <section class="card table-card">
+    <div class="card-head card-head-pad">
+      <div>
+        <h2>Payslip history</h2>
+        <p>Newest first · open a payslip for the full breakdown</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Pay period</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num-col">Gross</th>
+            <th scope="col" class="num-col">Deductions</th>
+            <th scope="col" class="num-col">Net pay</th>
+            <th scope="col" class="cell-actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for slip in payslips %}
+          <tr>
+            <td>
+              <a class="run-month" href="{{ url_for('payroll.payslip', payslip_id=slip.id) }}">
+                <span class="run-month-tile">{{ slip.short_month.split(' ')[0] }}</span>
+                <span><strong>{{ slip.month_label }}</strong><small>Payslip #{{ '%05d'|format(slip.id) }}</small></span>
+              </a>
+            </td>
+            <td>{{ badge(slip.status) }}</td>
+            <td class="num-col"><span class="money-cell">{{ slip.gross|inr }}</span></td>
+            <td class="num-col"><span class="money-cell muted-cell">−{{ slip.total_deductions|inr }}</span></td>
+            <td class="num-col"><strong class="money-cell">{{ slip.net_pay|inr }}</strong></td>
+            <td class="cell-actions">
+              <div class="row-actions">
+                <a class="btn btn-soft btn-xs" href="{{ url_for('payroll.payslip', payslip_id=slip.id) }}">{{ icon('eye', 14) }} View</a>
+                <a class="icon-btn icon-btn-soft" href="{{ url_for('payroll.payslip', payslip_id=slip.id) }}?print=1" data-print-link aria-label="Print {{ slip.month_label }} payslip" title="Print payslip">{{ icon('printer', 16) }}</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% else %}
+  <div class="card">
+    {{ empty_state('wallet', 'No payslips yet', 'Once HR runs payroll for a month that includes you, your payslip will appear here with the full salary breakdown.', none, none) }}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

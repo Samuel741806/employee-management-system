@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import csrf_field %}
+{% block title %}{{ 'Edit ' ~ employee.first_name if mode == 'edit' else 'Add employee' }}{% endblock %}
+
+{% block content %}
+<div class="page page-narrow">
+  <a class="back-link" href="{{ url_for('employees.profile', employee_id=employee.id) if mode == 'edit' else url_for('employees.index') }}">{{ icon('arrow-left', 16) }} {{ 'Back to profile' if mode == 'edit' else 'Back to directory' }}</a>
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">{{ 'Employee profile · ' ~ employee.emp_code if mode == 'edit' else 'People · New hire' }}</span>
+      <h1 class="display">{% if mode == 'edit' %}Edit <em>{{ employee.first_name }} {{ employee.last_name }}</em>{% else %}Add a new <em>teammate</em>{% endif %}</h1>
+      <p>{% if mode == 'edit' %}Keep role, compensation and personal details current. Changes to pay apply to future payroll runs.{% else %}Create their employee profile and login in one go. Fields marked with * are required.{% endif %}</p>
+    </div>
+  </header>
+
+  <form method="post" action="{{ url_for('employees.edit', employee_id=employee.id) if mode == 'edit' else url_for('employees.new') }}" class="form-layout" novalidate>
+    {{ csrf_field() }}
+    <div class="stack">
+      {% if errors %}
+      <div class="form-errors" role="alert">
+        <span class="form-errors-icon">{{ icon('alert-circle', 20) }}</span>
+        <div>
+          <strong>Please fix {{ errors|length }} thing{{ '' if errors|length == 1 else 's' }} before continuing</strong>
+          <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+      {% endif %}
+
+      <section class="card form-card">
+        <div class="form-section-head">
+          <span class="section-num">01</span>
+          <div><h2>Personal details</h2><p>The basics we use to keep in touch.</p></div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="first_name">First name <span class="req">*</span></label>
+            <input id="first_name" name="first_name" type="text" value="{{ form.first_name }}" maxlength="60" autocomplete="given-name" required>
+          </div>
+          <div class="field">
+            <label for="last_name">Last name <span class="req">*</span></label>
+            <input id="last_name" name="last_name" type="text" value="{{ form.last_name }}" maxlength="60" autocomplete="family-name" required>
+          </div>
+          <div class="field">
+            <label for="email">Work email <span class="req">*</span></label>
+            <input id="email" name="email" type="email" value="{{ form.email }}" maxlength="120" placeholder="name@arkalabs.test" autocomplete="email" required>
+            <small class="field-hint">Also becomes their sign-in email.</small>
+          </div>
+          <div class="field">
+            <label for="phone">Phone</label>
+            <input id="phone" name="phone" type="tel" value="{{ form.phone }}" maxlength="30" placeholder="+91 98XXX XXXXX" autocomplete="tel">
+          </div>
+          <div class="field">
+            <label for="date_of_birth">Date of birth</label>
+            <input id="date_of_birth" name="date_of_birth" type="date" value="{{ form.date_of_birth }}" max="{{ today_iso if today_iso is defined else '' }}">
+            <small class="field-hint">Used for the birthday board on the dashboard.</small>
+          </div>
+          <div class="field">
+            <label for="location">Base location</label>
+            <input id="location" name="location" type="text" value="{{ form.location }}" maxlength="80" placeholder="Bengaluru, Mumbai, Remote…">
+          </div>
+          <div class="field field-full">
+            <label for="address">Home address</label>
+            <textarea id="address" name="address" rows="2" maxlength="250" placeholder="Street, area, city">{{ form.address }}</textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="card form-card">
+        <div class="form-section-head">
+          <span class="section-num">02</span>
+          <div><h2>Role &amp; team</h2><p>Where they sit and who they report to.</p></div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="designation">Job title <span class="req">*</span></label>
+            <input id="designation" name="designation" type="text" value="{{ form.designation }}" maxlength="100" placeholder="e.g. Product Designer" required>
+          </div>
+          <div class="field">
+            <label for="department_id">Department <span class="req">*</span></label>
+            <div class="select-wrap">
+              <select id="department_id" name="department_id" required>
+                <option value="">Choose a department</option>
+                {% for d in departments %}
+                <option value="{{ d.id }}" {{ 'selected' if form.department_id|string == d.id|string else '' }}>{{ d.name }}</option>
+                {% endfor %}
+              </select>
+              {{ icon('chevron-down', 15) }}
+            </div>
+          </div>
+          <div class="field">
+            <label for="manager_id">Reports to</label>
+            <div class="select-wrap">
+              <select id="manager_id" name="manager_id">
+                <option value="">No manager (department head)</option>
+                {% for m in managers %}
+                {% if mode != 'edit' or not employee or m.id != employee.id %}
+                <option value="{{ m.id }}" {{ 'selected' if form.manager_id|string == m.id|string else '' }}>{{ m.first_name }} {{ m.last_name }} — {{ m.designation }}</option>
+                {% endif %}
+                {% endfor %}
+              </select>
+              {{ icon('chevron-down', 15) }}
+            </div>
+          </div>
+          <div class="field">
+            <label for="employment_type">Employment type</label>
+            <div class="select-wrap">
+              <select id="employment_type" name="employment_type">
+                {% for t in employment_types %}<option value="{{ t }}" {{ 'selected' if form.employment_type == t else '' }}>{{ t }}</option>{% endfor %}
+              </select>
+              {{ icon('chevron-down', 15) }}
+            </div>
+          </div>
+          <div class="field">
+            <label for="work_mode">Work mode</label>
+            <div class="select-wrap">
+              <select id="work_mode" name="work_mode">
+                {% for m in work_modes %}<option value="{{ m }}" {{ 'selected' if form.work_mode == m else '' }}>{{ m }}</option>{% endfor %}
+              </select>
+              {{ icon('chevron-down', 15) }}
+            </div>
+          </div>
+          <div class="field">
+            <label for="status">Status</label>
+            <div class="select-wrap">
+              <select id="status" name="status">
+                {% for s in statuses %}
+                <option value="{{ s }}" {{ 'selected' if form.status == s else '' }}>{{ status_labels[s] }}</option>
+                {% endfor %}
+              </select>
+              {{ icon('chevron-down', 15) }}
+            </div>
+          </div>
+          <div class="field">
+            <label for="join_date">Join date <span class="req">*</span></label>
+            <input id="join_date" name="join_date" type="date" value="{{ form.join_date }}" required>
+          </div>
+          <div class="field">
+            <label for="exit_date">Exit date</label>
+            <input id="exit_date" name="exit_date" type="date" value="{{ form.exit_date }}">
+            <small class="field-hint">Only for inactive employees; defaults to today if left blank.</small>
+          </div>
+          <label class="check-field check-field-card field-full">
+            <input type="checkbox" name="give_admin" value="1" {{ 'checked' if form.give_admin else '' }}>
+            <span>
+              <strong>Grant HR admin access</strong>
+              <small>Can manage employees, approve leave, run payroll and view reports.</small>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card form-card">
+        <div class="form-section-head">
+          <span class="section-num">03</span>
+          <div><h2>Compensation</h2><p>Used as the base for monthly payroll.</p></div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="annual_ctc">Annual CTC (₹)</label>
+            <div class="input-prefix">
+              <span>₹</span>
+              <input id="annual_ctc" name="annual_ctc" type="text" inputmode="numeric" value="{{ form.annual_ctc }}" placeholder="1200000">
+            </div>
+            <small class="field-hint">Monthly gross = CTC ÷ 12. Basic 50%, HRA 20%, allowances 30%.</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="card form-card">
+        <div class="form-section-head">
+          <span class="section-num">04</span>
+          <div><h2>About &amp; emergency contact</h2><p>A little context for the directory, and who to call if needed.</p></div>
+        </div>
+        <div class="form-grid">
+          <div class="field field-full">
+            <label for="bio">Short bio</label>
+            <textarea id="bio" name="bio" rows="3" maxlength="600" placeholder="What they work on, what they enjoy…">{{ form.bio }}</textarea>
+          </div>
+          <div class="field">
+            <label for="emergency_name">Emergency contact name</label>
+            <input id="emergency_name" name="emergency_name" type="text" value="{{ form.emergency_name }}" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="emergency_phone">Emergency contact phone</label>
+            <input id="emergency_phone" name="emergency_phone" type="tel" value="{{ form.emergency_phone }}" maxlength="30">
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="form-aside">
+      <div class="aside-card aside-dark">
+        <span class="eyebrow eyebrow-light">{{ 'Profile tips' if mode == 'edit' else 'What happens next' }}</span>
+        {% if mode == 'edit' %}
+        <h3>Keep it accurate</h3>
+        <ul class="aside-list">
+          <li>{{ icon('mail', 15) }} Changing the work email also updates their sign-in email.</li>
+          <li>{{ icon('wallet', 15) }} Pay changes apply to future payroll runs, not past payslips.</li>
+          <li>{{ icon('log-out', 15) }} Setting someone to Inactive signs them out and records an exit date.</li>
+        </ul>
+        {% else %}
+        <h3>From form to first day</h3>
+        <ul class="aside-list">
+          <li>{{ icon('sparkle', 15) }} An employee ID is generated automatically (next: <strong>{{ next_code }}</strong>).</li>
+          <li>{{ icon('lock', 15) }} A login is created with temporary password <strong>Welcome@123</strong>.</li>
+          <li>{{ icon('calendar', 15) }} Leave balances for {{ current_year }} are set up from the leave policy.</li>
+        </ul>
+        {% endif %}
+      </div>
+      <div class="aside-card">
+        <h3>Need a hand?</h3>
+        <p>You can edit any of these details later from the employee's profile. Leave balances are managed automatically when requests are approved.</p>
+      </div>
+      <div class="form-submit-bar">
+        <a class="btn btn-ghost" href="{{ url_for('employees.profile', employee_id=employee.id) if mode == 'edit' else url_for('employees.index') }}">Cancel</a>
+        <button class="btn btn-primary" type="submit">{{ icon('check', 17) }} {{ 'Save changes' if mode == 'edit' else 'Add employee' }}</button>
+      </div>
+    </aside>
+  </form>
+</div>
+{% endblock %}

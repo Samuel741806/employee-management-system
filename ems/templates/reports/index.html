@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import badge, csrf_field %}
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="page reports-page">
+  <header class="page-head">
+    <div class="page-head-copy">
+      <span class="eyebrow">Insights · {{ current_year }}</span>
+      <h1 class="display">Workforce <em>reports</em></h1>
+      <p>The numbers behind your people — attendance rhythm, team shape, leave usage and payroll trend, plus one-click exports for anything you need to share.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-ghost" href="#export-centre">{{ icon('download', 17) }} Export centre</a>
+      <a class="btn btn-primary" href="{{ url_for('reports.export_employees') }}">{{ icon('file-text', 17) }} Export employees</a>
+    </div>
+  </header>
+
+  <section class="stats-grid stats-4" aria-label="Workforce KPIs">
+    <article class="stat-card stat-dark">
+      <div class="stat-top">
+        <span class="stat-label">Active headcount</span>
+        <span class="stat-icon">{{ icon('users', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ active_count }}</div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-lime">{{ icon('trending-up', 14) }} {{ departments|length }} departments</span>
+        <span class="stat-sub">{{ '%.1f'|format(avg_tenure) }} yrs average tenure</span>
+      </div>
+      <span class="stat-sparkle" aria-hidden="true">{{ icon('sparkle', 74) }}</span>
+    </article>
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Avg. attendance · 10 days</span>
+        <span class="stat-icon tone-green">{{ icon('clock', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ avg_attendance|round(1) }}<span class="stat-unit">%</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend {{ 'trend-green' if avg_attendance >= 90 else 'trend-amber' }}">{{ icon('chart', 14) }} {{ 'Above' if avg_attendance >= 90 else 'Below' }} the 90% target</span>
+        <span class="stat-sub">Attended ÷ expected across working days</span>
+      </div>
+    </article>
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">Annual payroll run-rate</span>
+        <span class="stat-icon tone-blue">{{ icon('wallet', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ annual_payroll|compact_inr }}</div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-blue">{{ icon('trending-up', 14) }} {{ monthly_payroll|compact_inr }} monthly gross</span>
+        <span class="stat-sub">Based on active CTCs</span>
+      </div>
+    </article>
+    <article class="stat-card">
+      <div class="stat-top">
+        <span class="stat-label">People leaving · 12 months</span>
+        <span class="stat-icon tone-coral">{{ icon('user', 19) }}</span>
+      </div>
+      <div class="stat-value">{{ leavers_12m }}<span class="stat-unit">alumni</span></div>
+      <div class="stat-foot">
+        <span class="stat-trend trend-amber">{{ icon('calendar', 14) }} {{ pending_leaves }} leave request{{ '' if pending_leaves == 1 else 's' }} pending</span>
+        <span class="stat-sub">{{ '%.1f'|format(leavers_12m / active_count * 100 if active_count else 0) }}% of active headcount</span>
+      </div>
+    </article>
+  </section>
+
+  <section class="reports-grid-wide">
+    <article class="card attendance-card">
+      <div class="card-head">
+        <div>
+          <h2>Attendance trend</h2>
+          <p>Daily attendance rate across the last 10 working days</p>
+        </div>
+        <span class="soft-pill {{ 'soft-pill-green' if avg_attendance >= 90 else 'soft-pill-amber' }}">10-day avg {{ avg_attendance|round(1) }}%</span>
+      </div>
+      <div class="chart chart-lg" role="img" aria-label="Attendance rate for the last 10 working days">
+        <div class="chart-plot">
+          <div class="chart-gridlines" aria-hidden="true">
+            <span class="chart-line" style="--at: 100%"><em>100%</em></span>
+            <span class="chart-line" style="--at: 75%"><em>75%</em></span>
+            <span class="chart-line" style="--at: 50%"><em>50%</em></span>
+            <span class="chart-line" style="--at: 25%"><em>25%</em></span>
+          </div>
+          <div class="chart-target" style="--at: 90%" aria-hidden="true"><span>Target 90%</span></div>
+          <div class="chart-bars">
+            {% for point in trend %}
+            <div class="chart-col {{ 'is-today' if point.is_today else '' }}" title="{{ point.tooltip }}">
+              <div class="chart-stack" style="--h: {{ point.height }}%">
+                <span class="chart-value">{{ point.rate|round|int }}%</span>
+                <div class="chart-bar"></div>
+              </div>
+              <div class="chart-x">
+                <strong>{{ 'Today' if point.is_today else point.weekday }}</strong>
+                <small>{{ point.day }}</small>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Headcount by department</h2>
+          <p>Share of active employees</p>
+        </div>
+        <span class="stat-icon tone-green">{{ icon('building', 18) }}</span>
+      </div>
+      <div class="dept-bars">
+        {% for dept in departments %}
+        <div class="dept-bar-row">
+          <div class="dept-bar-head">
+            <span class="dept-bar-name"><i style="background: {{ dept.color }}"></i>{{ dept.name }}</span>
+            <span class="dept-bar-figures"><strong>{{ dept.headcount }}</strong><small>{{ dept.pct }}%</small></span>
+          </div>
+          <div class="dept-bar-track"><span style="width: {{ dept.width }}%; background: {{ dept.color }}"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </article>
+  </section>
+
+  <section class="reports-grid-3">
+    <article class="card money-chart-card">
+      <div class="card-head">
+        <div>
+          <h2>Payroll trend</h2>
+          <p>Net payout over the last 6 months</p>
+        </div>
+        {% if latest_run %}
+        <a class="icon-link" href="{{ url_for('payroll.run_detail', run_id=latest_run.id) }}" aria-label="Open latest payroll run">{{ icon('arrow-up-right', 18) }}</a>
+        {% endif %}
+      </div>
+      <div class="money-chart" role="img" aria-label="Net payroll payout by month for the last six months">
+        {% for p in payroll_series %}
+        <div class="money-col {{ 'is-projected' if p.projected else '' }} {{ 'is-empty' if not p.value else '' }}">
+          <span class="money-value">{{ p.display if p.value else '—' }}</span>
+          <div class="money-track">
+            <div class="money-bar" style="height: {{ p.height }}%"></div>
+          </div>
+          <div class="money-x">
+            <strong>{{ p.short }}</strong>
+            <small>{{ 'Projected' if p.projected else (p.label.split(' ')[1] if p.value else 'Not run') }}</small>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="chart-legend">
+        <div class="legend-items">
+          <span><i class="legend-dot" style="background: var(--forest-700)"></i>Processed run</span>
+          <span><i class="legend-dot legend-dot-hatched"></i>Current month estimate</span>
+        </div>
+        <span class="legend-note">Net pay after deductions</span>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Team make-up</h2>
+          <p>Employment type &amp; work mode</p>
+        </div>
+        <span class="stat-icon tone-blue">{{ icon('users', 18) }}</span>
+      </div>
+      <div class="mix-block">
+        <span class="mini-label">Employment type</span>
+        {% for item in employment_mix %}
+        <div class="mix-row">
+          <div class="mix-head"><span>{{ item.label }}</span><strong>{{ item.count }} <small>{{ item.pct }}%</small></strong></div>
+          <div class="mix-track"><span style="width: {{ item.pct }}%; background: {{ ['var(--forest-700)', 'var(--blue)', 'var(--amber)', 'var(--violet)'][loop.index0 % 4] }}"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mix-block">
+        <span class="mini-label">Work mode</span>
+        {% for item in work_mode_mix %}
+        <div class="mix-row">
+          <div class="mix-head"><span>{{ item.label }}</span><strong>{{ item.count }} <small>{{ item.pct }}%</small></strong></div>
+          <div class="mix-track"><span style="width: {{ item.pct }}%; background: {{ ['var(--teal)', 'var(--blue)', 'var(--coral)', 'var(--violet)'][loop.index0 % 4] }}"></span></div>
+        </div>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Leave usage</h2>
+          <p>Days used against {{ current_year }} allocation</p>
+        </div>
+        <span class="stat-icon tone-violet">{{ icon('calendar', 18) }}</span>
+      </div>
+      {% if leave_usage %}
+      <div class="leave-usage-list">
+        {% for lt in leave_usage %}
+        <div class="leave-usage-row">
+          <div class="leave-usage-head">
+            <span class="balance-name"><i style="background: {{ lt.color }}"></i>{{ lt.name }}{% if not lt.paid %} <em>unpaid</em>{% endif %}</span>
+            {% if lt.paid %}
+            <span class="leave-usage-fig"><strong>{{ lt.used|round|int }}</strong> / {{ lt.allocated|round|int }} days</span>
+            {% else %}
+            <span class="leave-usage-fig"><strong>{{ lt.used|round|int }}</strong> day{{ '' if lt.used|round|int == 1 else 's' }} taken</span>
+            {% endif %}
+          </div>
+          {% if lt.allocated %}
+          <div class="balance-track"><span style="width: {{ lt.used_pct }}%; background: {{ lt.color }}"></span></div>
+          <small class="balance-note">{{ lt.remaining|round|int }} day{{ '' if lt.remaining|round|int == 1 else 's' }} left · {{ lt.used_pct|round|int }}% used</small>
+          {% else %}
+          <small class="balance-note">No fixed allocation — approved days are unpaid.</small>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">Leave data will appear once balances are set up.</p>
+      {% endif %}
+    </article>
+  </section>
+
+  <section class="card export-card" id="export-centre">
+    <div class="card-head card-head-pad">
+      <div>
+        <h2>Export centre</h2>
+        <p>Download CSV files that open cleanly in Excel or Google Sheets</p>
+      </div>
+      <span class="soft-pill soft-pill-green">{{ icon('shield', 13) }} Admin only</span>
+    </div>
+    <div class="export-grid">
+      <article class="export-tile">
+        <span class="export-icon tone-green">{{ icon('users', 20) }}</span>
+        <div class="export-text">
+          <h3>Employee master</h3>
+          <p>Every employee with role, team, manager, status, join date and CTC.</p>
+        </div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('reports.export_employees') }}">{{ icon('download', 15) }} Download employees.csv</a>
+      </article>
+      <article class="export-tile">
+        <span class="export-icon tone-blue">{{ icon('clock', 20) }}</span>
+        <div class="export-text">
+          <h3>Attendance register</h3>
+          <p>Raw clock-in and clock-out records for a month, with hours and notes.</p>
+        </div>
+        <form class="export-form" method="get" action="{{ url_for('reports.export_attendance') }}">
+          <input type="month" name="month" value="{{ current_ym }}" max="{{ current_ym }}" aria-label="Attendance export month" required>
+          <button class="btn btn-soft btn-sm" type="submit">{{ icon('download', 15) }} Export</button>
+        </form>
+      </article>
+      <article class="export-tile">
+        <span class="export-icon tone-amber">{{ icon('calendar', 20) }}</span>
+        <div class="export-text">
+          <h3>Leave requests</h3>
+          <p>All requests with dates, working days, reason, status and reviewer.</p>
+        </div>
+        <a class="btn btn-soft btn-sm" href="{{ url_for('reports.export_leave') }}">{{ icon('download', 15) }} Download leave.csv</a>
+      </article>
+      <article class="export-tile">
+        <span class="export-icon tone-violet">{{ icon('wallet', 20) }}</span>
+        <div class="export-text">
+          <h3>Payroll register</h3>
+          <p>Payslip-level earnings, deductions and net pay for any processed run.</p>
+        </div>
+        {% if runs %}
+        <form class="export-form" method="get" action="{{ url_for('reports.export_payroll') }}">
+          <select name="run" aria-label="Payroll run to export">
+            {% for r in runs %}
+            <option value="{{ r.id }}" {{ 'selected' if latest_run and r.id == latest_run.id else '' }}>{{ r.month_label }} · {{ r.status|title }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-soft btn-sm" type="submit">{{ icon('download', 15) }} Export</button>
+        </form>
+        {% else %}
+        <a class="btn btn-soft btn-sm is-disabled" href="{{ url_for('payroll.index') }}">{{ icon('wallet', 15) }} Run payroll first</a>
+        {% endif %}
+      </article>
+    </div>
+  </section>
+</div>
+{% endblock %}
